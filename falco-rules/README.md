@@ -20,12 +20,12 @@ Pinned Falco container:
 # Positive: custom rules must validate (exit 0)
 docker run --rm -v "$PWD/falco-rules:/rules:ro" \
   falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e \
-  --validate /rules/mcp-runtime-rules.yaml
+  /usr/bin/falco --validate /rules/mcp-runtime-rules.yaml
 
 # Negative: broken fixture must fail validation (non-zero exit)
 if docker run --rm -v "$PWD/falco-rules:/rules:ro" \
   falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e \
-  --validate /rules/tests/invalid-rule.yaml; then
+  /usr/bin/falco --validate /rules/tests/invalid-rule.yaml; then
   echo "error: invalid-rule.yaml unexpectedly validated" >&2
   exit 1
 fi
