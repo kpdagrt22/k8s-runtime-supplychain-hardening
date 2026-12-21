@@ -164,6 +164,13 @@ jobs:
         with:
           cosign-release: v3.1.7
 
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Sign image keylessly with Cosign
         env:
           IMAGE_REF: ${{ needs.build-and-scan.outputs.image-ref }}
