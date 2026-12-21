@@ -55,7 +55,8 @@ jobs:
             supply-chain/scripts/generate-sbom.sh \
             supply-chain/scripts/scan-image.sh \
             supply-chain/scripts/verify-signature.sh \
-            sandboxing/eks-al2023/install-gvisor.sh; do
+            sandboxing/eks-al2023/install-gvisor.sh \
+            scripts/red-team-verify.sh; do
             bash -n "${script}"
           done
 
@@ -85,6 +86,11 @@ jobs:
           else
             echo "negative fixture tests/invalid-rule.yaml rejected as expected"
           fi
+
+      - name: Run offline red-team verification harness
+        env:
+          KYVERNO_BIN: ${{ github.workspace }}/.ci/bin/kyverno
+        run: bash scripts/red-team-verify.sh --offline
 
       - name: Install Trivy v0.77.0 and run IaC/config CRITICAL gate
         run: |
