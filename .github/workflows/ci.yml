@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan for leaked secrets
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+          GITLEAKS_ENABLE_SUMMARY: "true"
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      - name: Lint YAML
+        run: |
+          python3 -m venv "$RUNNER_TEMP/yamllint-venv"
+          "$RUNNER_TEMP/yamllint-venv/bin/pip" install --disable-pip-version-check --quiet yamllint==1.38.0
+          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" --version
+          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github policies supply-chain
+
+      - name: Shell syntax check
+        run: |
+          for script in \
+            scripts/validate-k8s.sh \
+            supply-chain/scripts/generate-sbom.sh \
+            supply-chain/scripts/scan-image.sh \
+            supply-chain/scripts/verify-signature.sh; do
+            bash -n "${script}"
+          done
+
+      - name: Validate Kyverno values and policy manifests with Helm and kubeconform
+        run: bash scripts/validate-k8s.sh
+
+      - name: Install Kyverno CLI v1.20.0 and run policy unit tests
+        run: |
+          mkdir -p .ci/bin
+          curl -fsSL -o .ci/bin/kyverno-cli.tar.gz \
+            https://github.com/kyverno/kyverno/releases/download/v1.20.0/kyverno-cli_v1.20.0_linux_x86_64.tar.gz
+          echo "06b8f3ca7b5626473be8fb4d343ad54ab84e317142766f72420e7d44b80942e2  .ci/bin/kyverno-cli.tar.gz" | sha256sum -c -
+          tar -xzf .ci/bin/kyverno-cli.tar.gz -C .ci/bin kyverno
+          .ci/bin/kyverno version
+          .ci/bin/kyverno test policies/tests
+
+      - name: Install Trivy v0.77.0 and run IaC/config CRITICAL gate
+        run: |
+          mkdir -p .ci/bin .ci/trivy
+          curl -fsSL -o .ci/bin/trivy.tar.gz \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  .ci/bin/trivy.tar.gz" | sha256sum -c -
+          tar -xzf .ci/bin/trivy.tar.gz -C .ci/trivy trivy
+          .ci/trivy/trivy --version
+          .ci/trivy/trivy config --exit-code 1 --severity CRITICAL .
+
+      - name: Run Checkov Kubernetes scan
+        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # v12.3151.0
+        with:
+          directory: .
+          framework: kubernetes
+          skip_path: 'policies[/\\]tests'
+          soft_fail: false
+          quiet: true
+          compact: true
+          skip_results_upload: true
+
+      - name: Run actionlint
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo:ro" \
+            -w /repo \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
+            -color

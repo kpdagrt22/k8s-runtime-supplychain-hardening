@@ -1,0 +1,17 @@
+# Restricted Pod Security Standards baseline for Project 4 sandboxed workloads.
+# Project 3's `apps` namespace already enforces restricted PSA; this manifest
+# adds a dedicated namespace for untrusted MCP agent/tool pods without modifying
+# Project 3's namespaces.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp-sandboxed
+  labels:
+    app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
+    app.kubernetes.io/managed-by: kubectl
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

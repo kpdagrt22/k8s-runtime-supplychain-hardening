@@ -1,0 +1,70 @@
+# Kyverno Helm chart 3.10.0 (Kyverno v1.20.0) values for the dedicated
+# `security` namespace.
+#
+# NAT-less EKS mirror guidance (Project 3 VPC has no NAT Gateway; only ECR
+# interface endpoints are available):
+#   1. Mirror the five Kyverno images below into ECR at the same tag:
+#        reg.kyverno.io/kyverno/kyverno:v1.20.0
+#        reg.kyverno.io/kyverno/kyvernopre:v1.20.0
+#        reg.kyverno.io/kyverno/background-controller:v1.20.0
+#        reg.kyverno.io/kyverno/cleanup-controller:v1.20.0
+#        reg.kyverno.io/kyverno/reports-controller:v1.20.0
+#   2. Uncomment and set the ECR registry/repository overrides below.
+#
+# ECR override example:
+# admissionController:
+#   initContainer:
+#     image:
+#       registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#       repository: kyverno/kyvernopre
+#       tag: v1.20.0
+#   container:
+#     image:
+#       registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#       repository: kyverno/kyverno
+#       tag: v1.20.0
+# backgroundController:
+#   image:
+#     registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#     repository: kyverno/background-controller
+#     tag: v1.20.0
+# cleanupController:
+#   image:
+#     registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#     repository: kyverno/cleanup-controller
+#     tag: v1.20.0
+# reportsController:
+#   image:
+#     registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#     repository: kyverno/reports-controller
+#     tag: v1.20.0
+
+crds:
+  install: true
+
+# Keep Kyverno's own namespace and the node-level security tooling namespace
+# outside the admission webhook so Kyverno cannot deadlock its own rollout.
+config:
+  webhooks:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - security
+
+admissionController:
+  replicas: 1
+
+backgroundController:
+  enabled: true
+  replicas: 1
+
+cleanupController:
+  enabled: true
+  replicas: 1
+
+reportsController:
+  enabled: true
+  replicas: 1

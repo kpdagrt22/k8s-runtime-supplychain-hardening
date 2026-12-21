@@ -1,0 +1,50 @@
+# Kyverno v1.20 removed execution of legacy kyverno.io/v1 ClusterPolicy objects.
+# This policy uses the native CEL ValidatingPolicy API (policies.kyverno.io/v1beta1)
+# to enforce the same admission control on application and sandbox namespaces.
+apiVersion: policies.kyverno.io/v1beta1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/title: Disallow Latest Image Tag
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Requires every container image in application and sandbox namespaces to
+      use an explicit non-latest tag or an immutable sha256 digest. Mutable
+      ':latest' tags and untagged images are rejected at admission.
+spec:
+  validationActions:
+    - Deny
+  failurePolicy: Fail
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: application-or-sandbox-namespace
+      expression: 'object.metadata.?namespace.orValue("") in ["apps", "mcp-sandboxed"]'
+  variables:
+    - name: allContainers
+      expression: >-
+        object.spec.containers +
+        object.spec.?initContainers.orValue([]) +
+        object.spec.?ephemeralContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.allContainers.all(container,
+          !container.image.endsWith(":latest") &&
+          (
+            container.image.matches("^.+@sha256:[0-9a-f]{64}$") ||
+            container.image.matches("^.+:[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+          )
+        )
+      message: >-
+        Image ':latest' or an untagged image is not allowed in apps or
+        mcp-sandboxed namespaces; use an explicit immutable tag or digest.

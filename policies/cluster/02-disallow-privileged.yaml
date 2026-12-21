@@ -1,0 +1,52 @@
+# Blocks privileged containers, host namespaces, and host ports in application
+# and sandbox namespaces using the Kyverno v1.20 CEL ValidatingPolicy API.
+apiVersion: policies.kyverno.io/v1beta1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-privileged
+  annotations:
+    policies.kyverno.io/title: Disallow Privileged Containers and Host Namespaces
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Rejects privileged containers, hostPID, hostIPC, hostNetwork, and hostPort
+      bindings in applications and sandboxed workloads.
+spec:
+  validationActions:
+    - Deny
+  failurePolicy: Fail
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: application-or-sandbox-namespace
+      expression: 'object.metadata.?namespace.orValue("") in ["apps", "mcp-sandboxed"]'
+  variables:
+    - name: allContainers
+      expression: >-
+        object.spec.containers +
+        object.spec.?initContainers.orValue([]) +
+        object.spec.?ephemeralContainers.orValue([])
+  validations:
+    - expression: >-
+        !object.spec.?hostPID.orValue(false) &&
+        !object.spec.?hostIPC.orValue(false) &&
+        !object.spec.?hostNetwork.orValue(false)
+      message: >-
+        Host namespaces (hostPID, hostIPC, hostNetwork) are not allowed in apps
+        or mcp-sandboxed namespaces.
+    - expression: >-
+        variables.allContainers.all(container,
+          !container.?securityContext.?privileged.orValue(false) &&
+          container.?ports.orValue([]).all(port, port.?hostPort.orValue(0) == 0)
+        )
+      message: >-
+        Privileged containers and hostPort bindings are not allowed in apps or
+        mcp-sandboxed namespaces.

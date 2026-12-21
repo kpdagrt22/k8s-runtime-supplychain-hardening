@@ -1,0 +1,104 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: kyverno-test
+policies:
+  - ../cluster/01-disallow-latest-tag.yaml
+  - ../cluster/02-disallow-privileged.yaml
+  - ../cluster/03-disallow-hostpath.yaml
+  - ../cluster/04-verify-image-signatures.yaml
+resources:
+  - resources/pods.yaml
+results:
+  # policy 01: disallow-latest-tag
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-latest-tag
+    resources:
+      - good-pinned-pod
+      - good-sandboxed-pod
+      - bad-privileged-pod
+      - bad-host-namespaces-pod
+      - bad-hostport-pod
+      - bad-hostpath-pod
+      - unsigned-in-scope-pod
+      - unsigned-sandboxed-pod
+    result: pass
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-latest-tag
+    resources:
+      - bad-latest-pod
+      - bad-untagged-pod
+      - bad-registry-port-untagged-pod
+    result: fail
+
+  # policy 02: disallow-privileged
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-privileged
+    resources:
+      - good-pinned-pod
+      - good-sandboxed-pod
+      - bad-latest-pod
+      - bad-untagged-pod
+      - bad-registry-port-untagged-pod
+      - bad-hostpath-pod
+      - unsigned-in-scope-pod
+      - unsigned-sandboxed-pod
+    result: pass
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-privileged
+    resources:
+      - bad-privileged-pod
+      - bad-host-namespaces-pod
+      - bad-hostport-pod
+    result: fail
+
+  # policy 03: disallow-hostpath
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-hostpath
+    resources:
+      - good-pinned-pod
+      - good-sandboxed-pod
+      - bad-latest-pod
+      - bad-untagged-pod
+      - bad-registry-port-untagged-pod
+      - bad-privileged-pod
+      - bad-host-namespaces-pod
+      - bad-hostport-pod
+      - unsigned-in-scope-pod
+      - unsigned-sandboxed-pod
+    result: pass
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-hostpath
+    resources:
+      - bad-hostpath-pod
+    result: fail
+
+  # policy 04: verify-image-signatures (out-of-scope images pass/skip image
+  # verification via matchImageReferences; in-scope unsigned images are rejected)
+  - isImageValidatingPolicy: true
+    kind: Pod
+    policy: verify-image-signatures
+    resources:
+      - good-pinned-pod
+      - good-sandboxed-pod
+      - bad-latest-pod
+      - bad-untagged-pod
+      - bad-registry-port-untagged-pod
+      - bad-privileged-pod
+      - bad-host-namespaces-pod
+      - bad-hostport-pod
+      - bad-hostpath-pod
+    result: pass
+  - isImageValidatingPolicy: true
+    kind: Pod
+    policy: verify-image-signatures
+    resources:
+      - unsigned-in-scope-pod
+      - unsigned-sandboxed-pod
+    result: fail
