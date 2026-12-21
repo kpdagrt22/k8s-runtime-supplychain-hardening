@@ -104,7 +104,11 @@ manual) and reusable (`workflow_call`):
   <image@digest>` using GitHub OIDC (no long-lived signing key), followed
   immediately by `cosign verify --certificate-identity <exact workflow
   identity> --certificate-oidc-issuer https://token.actions.githubusercontent.com
-  --rekor-threshold 1 <image@digest>`. Identity is exact (not regexp): `refs/heads/main`
+  --rekor-threshold 1 <image@digest>`. The `sign-and-verify` job logs in to
+  GHCR with `GITHUB_TOKEN` (`docker/login-action` pinned `8aa5831f...`) before
+  signing because Cosign uses the Docker credential store to push the
+  signature OCI layer; jobs run on separate runners, so the build job's login
+  does not carry over. Identity is exact (not regexp): `refs/heads/main`
   for `main`, or `refs/tags/<tag>` for tags. Rekor transparency log verification
   is not ignored.
 - **Reference manifest:** `supply-chain/demo-app/kubernetes.yaml` is a hardened
