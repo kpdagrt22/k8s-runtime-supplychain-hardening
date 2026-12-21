@@ -1,0 +1,126 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-pinned-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-sandboxed-pod
+  namespace: mcp-sandboxed
+spec:
+  runtimeClassName: gvisor
+  containers:
+    - name: tool
+      image: registry.k8s.io/pause:3.10
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-latest-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:latest
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-untagged-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-registry-port-untagged-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.example.com:5000/pause
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-privileged-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+      securityContext:
+        privileged: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-host-namespaces-pod
+  namespace: apps
+spec:
+  hostPID: true
+  hostIPC: true
+  hostNetwork: true
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-hostport-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+      ports:
+        - name: http
+          containerPort: 8080
+          hostPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-hostpath-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+      volumeMounts:
+        - name: host
+          mountPath: /host
+  volumes:
+    - name: host
+      hostPath:
+        path: /var/run
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unsigned-in-scope-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:1.2.3
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unsigned-sandboxed-pod
+  namespace: mcp-sandboxed
+spec:
+  containers:
+    - name: tool
+      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:1.2.3
