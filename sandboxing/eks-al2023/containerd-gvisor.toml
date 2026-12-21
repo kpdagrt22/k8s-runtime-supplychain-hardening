@@ -1,0 +1,11 @@
+# AL2023 containerd 2.x (version = 3) runtime handler for gVisor.
+# Supply this TOML inline via nodeadm NodeConfig spec.containerd.config or as a
+# drop-in at /etc/eks/nodeadm.d/99-gvisor.yaml (see nodeadm-drop-in.yaml).
+# Plugin ID io.containerd.cri.v1.runtime is the containerd 2.x CRI runtime plugin.
+version = 3
+
+[plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc]
+  runtime_type = "io.containerd.runc.v2"
+
+[plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runsc]
+  runtime_type = "io.containerd.runsc.v1"

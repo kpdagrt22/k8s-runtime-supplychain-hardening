@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Static validation for Project 4 Kyverno values and policy manifests.
-# Renders Kyverno chart 3.10.0 with policies/kyverno-values.yaml and validates
-# rendered resources plus repository policy manifests with strict kubeconform
-# schemas and the pinned Datree CRDs-catalog commit.
+# Static validation for Project 4 Helm values and Kubernetes manifests.
+# Lints/templates Kyverno 3.10.0, Falco 9.2.2, and Trivy Operator 0.39.0 with
+# repository values, then validates rendered charts and raw manifests using
+# strict kubeconform schemas plus the pinned Datree CRDs-catalog commit.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -68,28 +68,41 @@ pull_chart() {
   done
 }
 
+# label|release|chart|repo|version|namespace|values-file
+CHARTS=(
+  "kyverno|kyverno|kyverno|https://kyverno.github.io/kyverno|3.10.0|security|policies/kyverno-values.yaml"
+  "falco|falco|falco|https://falcosecurity.github.io/charts|9.2.2|security|falco-rules/values.yaml"
+  "trivy-operator|trivy-operator|trivy-operator|https://aquasecurity.github.io/helm-charts|0.39.0|security|benchmarks/trivy-operator-values.yaml"
+)
+
 echo "==> Helm ${helm_version}"
 echo "==> kubeconform $(run_kubeconform -v)"
 
-CHART_TGZ="${CHARTS_DIR}/kyverno-3.10.0.tgz"
-pull_chart "https://kyverno.github.io/kyverno kyverno 3.10.0" \
-  helm pull kyverno --repo https://kyverno.github.io/kyverno --version 3.10.0 --destination "${CHARTS_DIR}"
-if [[ ! -f "${CHART_TGZ}" ]]; then
-  echo "error: expected chart archive not found: ${CHART_TGZ}" >&2
-  exit 1
-fi
+for spec in "${CHARTS[@]}"; do
+  IFS='|' read -r label release chart repo version namespace values_file <<< "${spec}"
+  chart_tgz="${CHARTS_DIR}/${chart}-${version}.tgz"
 
-echo "==> Helm lint: kyverno 3.10.0"
-helm lint "${CHART_TGZ}" -f "${REPO_ROOT}/policies/kyverno-values.yaml"
+  if [[ ! -f "${chart_tgz}" ]]; then
+    pull_chart "${repo}/${chart} ${version}" \
+      helm pull "${chart}" --repo "${repo}" --version "${version}" --destination "${CHARTS_DIR}"
+  fi
+  if [[ ! -f "${chart_tgz}" ]]; then
+    echo "error: expected chart archive not found: ${chart_tgz}" >&2
+    exit 1
+  fi
 
-echo "==> Helm template: kyverno 3.10.0 -> kyverno (security)"
-RENDERED_CHART="${RENDERED_DIR}/kyverno.yaml"
-helm template kyverno "${CHART_TGZ}" \
-  --namespace security \
-  --values "${REPO_ROOT}/policies/kyverno-values.yaml" \
-  --include-crds \
-  --skip-tests > "${RENDERED_CHART}"
-echo "    rendered $(grep -c '^kind:' "${RENDERED_CHART}" || true) top-level resources"
+  echo "==> Helm lint: ${label} ${version}"
+  helm lint "${chart_tgz}" -f "${REPO_ROOT}/${values_file}"
+
+  echo "==> Helm template: ${label} ${version} -> ${release} (${namespace})"
+  rendered_file="${RENDERED_DIR}/${label}.yaml"
+  helm template "${release}" "${chart_tgz}" \
+    --namespace "${namespace}" \
+    --values "${REPO_ROOT}/${values_file}" \
+    --include-crds \
+    --skip-tests > "${rendered_file}"
+  echo "    rendered $(grep -c '^kind:' "${rendered_file}" || true) top-level resources"
+done
 
 KC_ARGS=(
   -strict
@@ -100,17 +113,30 @@ KC_ARGS=(
   -schema-location "${KUBECONFORM_SCHEMA_URL}"
 )
 
-echo "==> kubeconform: kyverno 3.10.0 (rendered)"
-run_kubeconform "${KC_ARGS[@]}" "${RENDERED_CHART}"
+for spec in "${CHARTS[@]}"; do
+  IFS='|' read -r label _ _ _ _ _ _ <<< "${spec}"
+  echo "==> kubeconform: ${label}"
+  run_kubeconform "${KC_ARGS[@]}" "${RENDERED_DIR}/${label}.yaml"
+done
 
 RAW_MANIFESTS=()
 while IFS= read -r manifest; do
   RAW_MANIFESTS+=("${manifest}")
 done < <(
-  find "${REPO_ROOT}/policies/cluster" "${REPO_ROOT}/policies/namespaces" -type f -name '*.yaml' | sort
+  find \
+    "${REPO_ROOT}/policies/cluster" \
+    "${REPO_ROOT}/policies/namespaces" \
+    "${REPO_ROOT}/sandboxing" \
+    "${REPO_ROOT}/benchmarks" \
+    -maxdepth 1 -type f -name '*.yaml' \
+    ! -name 'nodeadm-drop-in.yaml' \
+    ! -name 'trivy-operator-values.yaml' \
+    | sort
 )
-RAW_MANIFESTS+=("${REPO_ROOT}/policies/tests/resources/pods.yaml")
-RAW_MANIFESTS+=("${REPO_ROOT}/supply-chain/demo-app/kubernetes.yaml")
+RAW_MANIFESTS+=(
+  "${REPO_ROOT}/policies/tests/resources/pods.yaml"
+  "${REPO_ROOT}/supply-chain/demo-app/kubernetes.yaml"
+)
 
-echo "==> kubeconform: raw policy and fixture manifests (${#RAW_MANIFESTS[@]} files)"
+echo "==> kubeconform: raw policy, sandbox, benchmark, and fixture manifests (${#RAW_MANIFESTS[@]} files)"
 run_kubeconform "${KC_ARGS[@]}" "${RAW_MANIFESTS[@]}"

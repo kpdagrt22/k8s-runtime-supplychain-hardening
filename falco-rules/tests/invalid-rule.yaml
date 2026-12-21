@@ -1,0 +1,8 @@
+# Intentionally invalid negative fixture for CI: `falco --validate` must reject
+# this file because mcp_nonexistent_field is not a Falco field.
+- rule: Broken MCP Runtime Rule
+  desc: Intentionally broken rule used to prove falco --validate catches invalid rules.
+  condition: evt.type = execve and mcp_nonexistent_field = true
+  output: "Broken rule should never validate"
+  priority: CRITICAL
+  tags: [mcp, test]

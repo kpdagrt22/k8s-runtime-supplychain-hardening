@@ -1,0 +1,31 @@
+# Dedicated namespace for node-level security tooling (Falco modern-eBPF
+# DaemonSet, kube-bench EKS Job, optional Trivy node-collector).
+#
+# PSA rationale: these node-level components require hostPath mounts,
+# hostPID/hostNetwork, or elevated Linux capabilities (Falco least-privileged
+# modern eBPF uses CAP_BPF, CAP_PERFMON, CAP_SYS_PTRACE, CAP_SYS_RESOURCE and
+# mounts /sys/kernel, /host/proc, and container-engine sockets; kube-bench
+# needs hostPID and read-only hostPath mounts of /var/lib/kubelet, /etc/systemd,
+# /etc/kubernetes). They cannot run under restricted or baseline PSA without
+# weakening application namespaces, so this tooling-only namespace explicitly
+# enforces privileged PSA. Application workloads remain in `apps` (restricted)
+# and `mcp-sandboxed` (restricted); Kyverno policies and webhooks exclude
+# `security` and `kube-system`.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: security
+  labels:
+    app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
+    app.kubernetes.io/managed-by: kubectl
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: privileged
+    pod-security.kubernetes.io/warn-version: latest
+  annotations:
+    k8s-runtime-supplychain-hardening/psa-rationale: >-
+      Node-level security agents (Falco, kube-bench, optional Trivy
+      node-collector) require hostPath/hostPID or elevated capabilities; kept
+      isolated from restricted application and sandbox namespaces.

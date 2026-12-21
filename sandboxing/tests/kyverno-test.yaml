@@ -1,0 +1,29 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: sandboxed-mcp-agent-validating-policies
+policies:
+  - ../../policies/cluster/01-disallow-latest-tag.yaml
+  - ../../policies/cluster/02-disallow-privileged.yaml
+  - ../../policies/cluster/03-disallow-hostpath.yaml
+resources:
+  - ../mcp-agent-pod.yaml
+results:
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-latest-tag
+    resources:
+      - mcp-agent-sandboxed
+    result: pass
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-privileged
+    resources:
+      - mcp-agent-sandboxed
+    result: pass
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-hostpath
+    resources:
+      - mcp-agent-sandboxed
+    result: pass

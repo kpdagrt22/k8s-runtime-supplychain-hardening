@@ -1,0 +1,83 @@
+# Sandboxed untrusted MCP agent/tool pod.
+# The image digest below is the live keyless-signed demo image produced by the
+# trusted main supply-chain run; replace it with the operator's signed untrusted
+# MCP agent image digest when deploying a real agent. The pod satisfies
+# restricted Pod Security Standards, carries the Karpenter workload toleration,
+# and passes the Project 4 ValidatingPolicy suite (latest-tag, privileged,
+# hostPath).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mcp-agent-sandboxed
+  namespace: mcp-sandboxed
+  labels:
+    app.kubernetes.io/name: mcp-agent
+    app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
+spec:
+  runtimeClassName: gvisor
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  hostNetwork: false
+  hostPID: false
+  hostIPC: false
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: workloads
+      effect: NoSchedule
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: agent
+      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app@sha256:5d84f350a25d57e795980ce48961cf59178cedd9f0110347c3af5cdb8b171cac
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        privileged: false
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
+      ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+      livenessProbe:
+        httpGet:
+          path: /healthz
+          port: http
+        initialDelaySeconds: 5
+        periodSeconds: 10
+        timeoutSeconds: 2
+        failureThreshold: 3
+      readinessProbe:
+        httpGet:
+          path: /readyz
+          port: http
+        initialDelaySeconds: 3
+        periodSeconds: 5
+        timeoutSeconds: 2
+        failureThreshold: 3
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: tmp
+      emptyDir: {}

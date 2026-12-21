@@ -1,0 +1,52 @@
+# Trivy Operator Helm chart 0.39.0 (appVersion 0.37.0) values for the dedicated
+# `security` namespace on Project 3 EKS 1.36.
+#
+# NAT-less ECR mirror override guidance (Project 3 has no NAT Gateway, only
+# ECR interface endpoints + S3 gateway endpoint):
+#   trivy:
+#     image:
+#       registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#       repository: aquasec/trivy
+#       tag: 0.77.0
+#   trivy:
+#     dbRegistry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#     dbRepository: aquasec/trivy-db
+#   nodeCollector: # only if infraAssessmentScannerEnabled is re-enabled
+#     registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#     repository: aquasec/node-collector
+#     tag: 0.3.1
+# Also mirror aquasec/trivy-db and aquasec/trivy-java-db into ECR or a
+# reachable OCI registry; the NAT-less lab requires operator sync.
+
+trivy:
+  image:
+    registry: mirror.gcr.io
+    repository: aquasec/trivy
+    tag: "0.77.0"
+    pullPolicy: IfNotPresent
+  severity: CRITICAL,HIGH
+  ignoreUnfixed: false
+  storageClassEnabled: false
+  timeout: 5m0s
+
+operator:
+  replicas: 1
+  scanJobsConcurrentLimit: 5
+  vulnerabilityScannerEnabled: true
+  configAuditScannerEnabled: true
+  rbacAssessmentScannerEnabled: true
+  exposedSecretScannerEnabled: true
+  sbomGenerationEnabled: true
+  clusterComplianceEnabled: true
+  metricsVulnIdEnabled: false
+  # Node-collector uses hostPath mounts; keep disabled for the application
+  # cluster lab and enable only with an explicit security-namespace exception.
+  infraAssessmentScannerEnabled: false
+
+compliance:
+  reportType: summary
+  cron: "0 */6 * * *"
+  specs:
+    - eks-cis-1.4
+    - k8s-pss-baseline-0.1
+    - k8s-pss-restricted-0.1
