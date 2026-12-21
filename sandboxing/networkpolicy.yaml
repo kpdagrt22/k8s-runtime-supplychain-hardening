@@ -1,0 +1,89 @@
+# Default-deny and explicit allowlist for untrusted sandboxed MCP agents.
+# Egress is limited to DNS and the OAuth/MCP gateway Service; the AWS EC2
+# Instance Metadata Service (IMDS 169.254.169.254) is never allowlisted and is
+# blocked by the default-deny egress policy (defense in depth with IMDSv2
+# httpPutResponseHopLimit=1 on Project 3 Karpenter nodes).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: mcp-sandboxed
+  labels:
+    app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: mcp-sandboxed
+  labels:
+    app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway-egress
+  namespace: mcp-sandboxed
+  labels:
+    app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-agent
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: apps
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mcp-oauth21-security-gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# Kubelet HTTP probes originate from node IPs inside the Project 1 VPC CIDR.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kubelet-probes-ingress
+  namespace: mcp-sandboxed
+  labels:
+    app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-agent
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.20.0.0/16
+      ports:
+        - protocol: TCP
+          port: 8080

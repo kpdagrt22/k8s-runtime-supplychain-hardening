@@ -1,0 +1,80 @@
+# kube-bench CIS Amazon EKS benchmark Job.
+# Runs in the dedicated `security` namespace because node-level checks require
+# hostPID and read-only hostPath mounts of node kubelet/systemd/kubernetes
+# paths. The upstream job-eks.yaml lags at :latest/eks-1.5.0; this pins the
+# image by digest and uses the latest benchmark config shipped in kube-bench
+# v0.17.0 (eks-1.8.0). Control-plane checks that EKS manages are reported as
+# inherited/NotScored in the compliance report template.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kube-bench-eks
+  namespace: security
+  labels:
+    app.kubernetes.io/name: kube-bench
+    app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
+  annotations:
+    checkov.io/skip1: "CKV_K8S_17=Node-level kube-bench EKS Job requires hostPID in the dedicated privileged security namespace; not an application workload."
+    checkov.io/skip2: "CKV_K8S_20=Node-level kube-bench EKS Job requires root-equivalent host inspection in the dedicated privileged security namespace."
+    checkov.io/skip3: "CKV_K8S_22=Node-level kube-bench EKS Job reads hostPath volumes; writable scratch is isolated in the dedicated privileged security namespace."
+    checkov.io/skip4: "CKV_K8S_23=Node-level kube-bench EKS Job runs as root to read root-owned /var/lib/kubelet and /etc/kubernetes host paths."
+    checkov.io/skip5: "CKV_K8S_28=Node-level kube-bench EKS Job is a trusted CIS scanner in the dedicated privileged security namespace."
+    checkov.io/skip6: "CKV_K8S_29=Node-level kube-bench EKS Job requires privileged host inspection; isolated in the dedicated privileged security namespace."
+    checkov.io/skip7: "CKV_K8S_30=Node-level kube-bench EKS Job requires privileged host inspection; isolated in the dedicated privileged security namespace."
+    checkov.io/skip8: "CKV_K8S_31=Node-level kube-bench EKS Job requires host inspection policy; isolated in the dedicated privileged security namespace."
+    checkov.io/skip9: "CKV_K8S_37=Node-level kube-bench EKS Job requires host inspection capabilities; isolated in the dedicated privileged security namespace."
+    checkov.io/skip10: "CKV_K8S_40=Node-level kube-bench EKS Job runs as root to inspect root-owned node control-plane paths in security."
+    checkov.io/skip11: "CKV2_K8S_6=Node-level kube-bench EKS Job is a short-lived Job in the dedicated privileged security namespace, not an application workload."
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kube-bench
+        app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      hostPID: true
+      containers:
+        - name: kube-bench
+          image: aquasec/kube-bench:v0.17.0@sha256:6ec44f70a156bc2b622a421c6848b280bfd514fd28ae198d8e78ea1c943984ea
+          imagePullPolicy: IfNotPresent
+          command:
+            - kube-bench
+            - run
+            - --targets
+            - node,policies,managedservices,controlplane
+            - --benchmark
+            - eks-1.8.0
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          volumeMounts:
+            - name: var-lib-kubelet
+              mountPath: /var/lib/kubelet
+              readOnly: true
+            - name: etc-systemd
+              mountPath: /etc/systemd
+              readOnly: true
+            - name: etc-kubernetes
+              mountPath: /etc/kubernetes
+              readOnly: true
+      volumes:
+        - name: var-lib-kubelet
+          hostPath:
+            path: /var/lib/kubelet
+            type: Directory
+        - name: etc-systemd
+          hostPath:
+            path: /etc/systemd
+            type: Directory
+        - name: etc-kubernetes
+          hostPath:
+            path: /etc/kubernetes
+            type: Directory

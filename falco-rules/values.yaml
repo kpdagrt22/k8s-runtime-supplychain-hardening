@@ -1,0 +1,42 @@
+# Falco Helm chart 9.2.2 (Falco 0.45.2) values for the dedicated `security`
+# namespace and the NAT-less Project 3 EKS VPC.
+#
+# NAT-less ECR mirror override example (Project 3 has no NAT Gateway; only ECR
+# interface endpoints are reachable):
+#   image:
+#     registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#     repository: falcosecurity/falco
+#     tag: "0.45.2"
+# For connected environments, `falcoctl` can be re-enabled to install/follow
+# the upstream falco-rules artifact (mirroring falcosecurity/falcoctl:0.14.3),
+# but for the NAT-less lab both artifact pulls stay disabled and the
+# repo-managed rules ConfigMap is mounted instead.
+
+driver:
+  kind: modern_ebpf
+  modernEbpf:
+    leastPrivileged: true
+  loader:
+    enabled: false
+
+falcoctl:
+  artifact:
+    install:
+      enabled: false
+    follow:
+      enabled: false
+
+falco:
+  rules_files:
+    - /etc/falco/rules.d/mcp-runtime-rules.yaml
+
+mounts:
+  volumes:
+    - name: mcp-runtime-rules
+      configMap:
+        name: falco-mcp-runtime-rules
+        defaultMode: 0440
+  volumeMounts:
+    - name: mcp-runtime-rules
+      mountPath: /etc/falco/rules.d
+      readOnly: true

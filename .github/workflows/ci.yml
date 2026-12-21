@@ -46,7 +46,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/yamllint-venv"
           "$RUNNER_TEMP/yamllint-venv/bin/pip" install --disable-pip-version-check --quiet yamllint==1.38.0
           "$RUNNER_TEMP/yamllint-venv/bin/yamllint" --version
-          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github policies supply-chain
+          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github policies supply-chain sandboxing falco-rules benchmarks
 
       - name: Shell syntax check
         run: |
@@ -54,7 +54,8 @@ jobs:
             scripts/validate-k8s.sh \
             supply-chain/scripts/generate-sbom.sh \
             supply-chain/scripts/scan-image.sh \
-            supply-chain/scripts/verify-signature.sh; do
+            supply-chain/scripts/verify-signature.sh \
+            sandboxing/eks-al2023/install-gvisor.sh; do
             bash -n "${script}"
           done
 
@@ -70,6 +71,20 @@ jobs:
           tar -xzf .ci/bin/kyverno-cli.tar.gz -C .ci/bin kyverno
           .ci/bin/kyverno version
           .ci/bin/kyverno test policies/tests
+          .ci/bin/kyverno test sandboxing/tests
+
+      - name: Validate Falco custom rules with pinned Falco container
+        run: |
+          FALCO_IMAGE="falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e"
+          docker run --rm -v "$PWD/falco-rules:/rules:ro" \
+            "${FALCO_IMAGE}" --validate /rules/mcp-runtime-rules.yaml
+          if docker run --rm -v "$PWD/falco-rules:/rules:ro" \
+            "${FALCO_IMAGE}" --validate /rules/tests/invalid-rule.yaml; then
+            echo "error: falco --validate unexpectedly accepted tests/invalid-rule.yaml" >&2
+            exit 1
+          else
+            echo "negative fixture tests/invalid-rule.yaml rejected as expected"
+          fi
 
       - name: Install Trivy v0.77.0 and run IaC/config CRITICAL gate
         run: |

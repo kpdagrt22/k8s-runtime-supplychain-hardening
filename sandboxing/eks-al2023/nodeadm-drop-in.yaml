@@ -1,0 +1,16 @@
+# nodeadm drop-in for EKS-optimized AL2023 nodes.
+# Install to /etc/eks/nodeadm.d/99-gvisor.yaml before nodeadm-run executes so
+# nodeadm merges this inline containerd TOML into /etc/containerd/config.toml.
+# Keep in sync with containerd-gvisor.toml and install-gvisor.sh.
+apiVersion: node.eks.aws/v1alpha1
+kind: NodeConfig
+spec:
+  containerd:
+    config: |
+      version = 3
+
+      [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc]
+        runtime_type = "io.containerd.runc.v2"
+
+      [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runsc]
+        runtime_type = "io.containerd.runsc.v1"
