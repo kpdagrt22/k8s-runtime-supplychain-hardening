@@ -26,7 +26,7 @@ spec:
       - apiGroups: [""]
         apiVersions: ["v1"]
         operations: ["CREATE", "UPDATE"]
-        resources: ["pods"]
+        resources: ["pods", "pods/ephemeralcontainers"]
   matchConditions:
     - name: application-or-sandbox-namespace
       expression: 'object.metadata.?namespace.orValue("") in ["apps", "mcp-sandboxed"]'

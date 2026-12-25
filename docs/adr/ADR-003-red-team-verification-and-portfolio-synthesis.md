@@ -44,16 +44,18 @@ Offline checks performed by the harness:
 2. **Kyverno `apply` red-team matrix** against `policies/tests/red-team/`
    (intentionally outside the repo root Checkov scope via the existing
    `policies/tests` skip path):
-   - `unsigned-image-pod.yaml` (in-scope GHCR image without valid keyless
+   - `unsigned-image-pod.yaml` (a real in-scope GHCR image without a
      signature) → rejected by `verify-image-signatures`
-     (`ImageValidatingPolicy`).
+     (`ImageValidatingPolicy`) with "no signatures found".
+   - `signed-image-pod.yaml` (a real in-scope GHCR image, signed by the
+     supply-chain workflow) → accepted by all four policies.
    - `privileged-pod.yaml` (`securityContext.privileged: true`) → rejected by
      `disallow-privileged`.
    - `latest-tag-pod.yaml` (`:latest`) → rejected by `disallow-latest-tag`.
    - `hostpath-pod.yaml` (`hostPath` volume) → rejected by `disallow-hostpath`.
    - `compliant-pod.yaml` (pinned image, restricted security context) →
      accepted by all four policies.
-3. **Kyverno unit tests:** `kyverno test policies/tests` (44 assertions) and
+3. **Kyverno unit tests:** `kyverno test policies/tests` (48 assertions) and
    `kyverno test sandboxing/tests` (3 assertions).
 4. **Falco rule validation:** pinned container
    `falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e`
@@ -81,12 +83,17 @@ Offline checks performed by the harness:
     ConfigMap exist.
   - `security` `ClusterComplianceReport/eks-cis-1.4` exists (Trivy Operator).
   - `RuntimeClass/gvisor` handler is `runsc`.
-- Runs `kubectl apply --dry-run=server` on the five red-team fixtures: four
-  negative manifests must be denied by the admission webhook (failure message
-  matches Kyverno/validation terms), and `compliant-pod.yaml` must be accepted.
+- Runs `kubectl apply --dry-run=server` on the six red-team fixtures: four
+  negative manifests must be denied, and `compliant-pod.yaml` and
+  `signed-image-pod.yaml` must be accepted. Each denial must give the expected
+  reason, so a webhook that is down or too slow does not count. In a
+  `restricted` namespace, Pod Security refuses the privileged and the hostPath
+  pod before Kyverno sees them; both answers count.
   Server-side dry-run sends an admission request without persisting objects.
+- Tries to add a debug container with a `:latest` image and one with an unsigned
+  image to a running pod in `apps`, also as a dry run. Both must be denied.
 - Verifies zero leftover fixture pods (`red-team-compliant`,
-  `red-team-unsigned-image`, `red-team-privileged`, `red-team-latest-tag`,
+  `red-team-signed-image`, `red-team-unsigned-image`, `red-team-privileged`, `red-team-latest-tag`,
   `red-team-hostpath`) exist in `apps`.
 
 Live checks intentionally require the platform prerequisites (Kyverno

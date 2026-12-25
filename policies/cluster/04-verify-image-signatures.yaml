@@ -23,6 +23,10 @@ spec:
   validationActions:
     - Deny
   failurePolicy: Fail
+  # The first check of an image asks the registry, Fulcio and Rekor. That can
+  # take longer than the default limit of 10 seconds.
+  webhookConfiguration:
+    timeoutSeconds: 30
   evaluation:
     background:
       enabled: false
@@ -35,7 +39,7 @@ spec:
       - apiGroups: [""]
         apiVersions: ["v1"]
         operations: ["CREATE", "UPDATE"]
-        resources: ["pods"]
+        resources: ["pods", "pods/ephemeralcontainers"]
   matchConditions:
     - name: application-or-sandbox-namespace
       expression: 'object.metadata.?namespace.orValue("") in ["apps", "mcp-sandboxed"]'
@@ -48,14 +52,23 @@ spec:
       expression: "object.spec.?initContainers.orValue([]).map(c, c.image)"
     - name: ephemeralContainers
       expression: "object.spec.?ephemeralContainers.orValue([]).map(c, c.image)"
+  # One identity for each attestor. Kyverno v1.20.0 refuses every image when an
+  # attestor has more ("multiple identities are not supported at this time").
   attestors:
-    - name: githubOidc
+    - name: mainBranch
       cosign:
         keyless:
           identities:
             - issuer: https://token.actions.githubusercontent.com
               subject: >-
                 https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/supply-chain.yml@refs/heads/main
+        ctlog:
+          url: https://rekor.sigstore.dev
+          insecureIgnoreTlog: false
+    - name: releaseTag
+      cosign:
+        keyless:
+          identities:
             - issuer: https://token.actions.githubusercontent.com
               subjectRegExp: >-
                 ^https://github\.com/kpdagrt22/k8s-runtime-supplychain-hardening/\.github/workflows/supply-chain\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$
@@ -68,7 +81,7 @@ spec:
           images.containers +
           images.initContainers +
           images.ephemeralContainers
-        ).map(image, verifyImageSignatures(image, [attestors.githubOidc])).all(result, result > 0)
+        ).map(image, verifyImageSignatures(image, [attestors.mainBranch, attestors.releaseTag])).all(result, result > 0)
       message: >-
         Image must have a valid keyless Cosign signature from the trusted
         GitHub Actions supply-chain workflow with a verified Rekor

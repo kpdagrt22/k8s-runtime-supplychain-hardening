@@ -149,7 +149,7 @@ docs/portfolio-case-studies.md    thisiskp.in case-study copy + GitHub profile p
 
 | CKS domain | Verified implementation | Evidence / tests |
 | --- | --- | --- |
-| **Cluster Hardening** | Kyverno `ValidatingPolicy` + `ImageValidatingPolicy`; `restricted` PSA for `apps`/`mcp-sandboxed`; isolated privileged `security` namespace for node-level tools; webhook excludes `kube-system`/`security`; RBAC/AppProject boundaries in Project 3 | `policies/cluster/*.yaml`, `policies/namespaces/restricted-baseline.yaml`, `policies/kyverno-values.yaml`, `benchmarks/security-namespace.yaml`, `kyverno test policies/tests` (44 tests), red-team fixtures under `policies/tests/red-team/` |
+| **Cluster Hardening** | Kyverno `ValidatingPolicy` + `ImageValidatingPolicy`; `restricted` PSA for `apps`/`mcp-sandboxed`; isolated privileged `security` namespace for node-level tools; webhook excludes `kube-system`/`security`; RBAC/AppProject boundaries in Project 3 | `policies/cluster/*.yaml`, `policies/namespaces/restricted-baseline.yaml`, `policies/kyverno-values.yaml`, `benchmarks/security-namespace.yaml`, `kyverno test policies/tests` (48 tests), red-team fixtures under `policies/tests/red-team/` |
 | **Supply Chain Security** | Distroless non-root demo image; Syft SPDX JSON SBOM artifact; Trivy image + config `CRITICAL` gates; keyless Cosign GitHub OIDC signing + strict Rekor verification on trusted `main`/tags; scoped `ImageValidatingPolicy` (GitHub OIDC identity + Rekor + digest mutation) | `supply-chain/demo-app/Dockerfile`, `.github/workflows/supply-chain.yml`, `policies/cluster/04-verify-image-signatures.yaml`, `scripts/red-team-verify.sh` unsigned-image fixture, live `main` Supply Chain run (signed digest + Rekor verification) |
 | **Runtime Security** | Falco `0.45.2` chart `9.2.2`, modern eBPF driver, `leastPrivileged: true`, loader disabled, `falcoctl` pulls disabled for NAT-less VPC; self-contained custom rules for gateway shell spawn, sensitive secret file read, IMDS `169.254.169.254` outbound connection; positive + negative `falco --validate` CI checks | `falco-rules/mcp-runtime-rules.yaml`, `falco-rules/tests/invalid-rule.yaml`, `falco-rules/values.yaml`, `.github/workflows/ci.yml` Falco validation step, `scripts/red-team-verify.sh` Falco rows |
 | **Sandboxing** | gVisor `release-20261221.0` `RuntimeClass` (`runsc`); AL2023 containerd 2.x `version = 3` nodeadm inline TOML / `/etc/eks/nodeadm.d/` drop-in + SHA256-verified multi-file installer; hardened untrusted MCP agent pod (`65532:65532`, read-only rootfs, drop ALL, RuntimeDefault seccomp, Karpenter toleration); default-deny NetworkPolicy blocking IMDS | `sandboxing/runtimeclass-gvisor.yaml`, `sandboxing/eks-al2023/*`, `sandboxing/mcp-agent-pod.yaml`, `sandboxing/networkpolicy.yaml`, `kyverno test sandboxing/tests` (3 tests), `scripts/validate-k8s.sh` |
@@ -191,7 +191,7 @@ bash scripts/red-team-verify.sh --offline
 ```
 
 Offline harness expectations: unsigned image denied by
-`verify-image-signatures`, privileged pod denied by `disallow-privileged`,
+`verify-image-signatures`, signed image accepted, privileged pod denied by `disallow-privileged`,
 `:latest` denied by `disallow-latest-tag`, hostPath denied by
 `disallow-hostpath`, compliant hardened pod accepted, unit tests pass, Falco
 custom rules validate (`Ok`) and invalid fixture rejected (`Invalid`). Any
@@ -203,8 +203,10 @@ failure exits non-zero and fails CI.
 bash scripts/red-team-verify.sh --live
 ```
 
-Uses `kubectl apply --dry-run=server` on the red-team fixtures (four expected
-admission denials + one accepted compliant pod) and read-only checks for
+Uses server-side dry runs on the red-team fixtures (four expected admission
+denials, each for the right reason, + two accepted pods), tries to add a
+`:latest` and an unsigned debug container to a running pod in `apps` (also a dry
+run, both must be denied), and does read-only checks for
 Kyverno policies, Falco DaemonSet/rules ConfigMap, Trivy Operator
 `ClusterComplianceReport/eks-cis-1.4`, and `RuntimeClass/gvisor` handler
 `runsc`; confirms zero fixture pods persist in `apps`. It never runs in CI.
@@ -279,9 +281,9 @@ ADR-002).
 
 - `bash scripts/validate-k8s.sh`: Kyverno `3.10.0` 79 rendered (57 valid, 22
   CRD envelopes skipped); Falco `9.2.2` 3 valid; Trivy Operator `0.39.0` 32
-  rendered (20 valid, 12 CRD envelopes skipped); raw manifests 27 resources in
+  rendered (20 valid, 12 CRD envelopes skipped); raw manifests 28 resources in
   12 files all valid; 0 invalid/errors.
-- `kyverno test policies/tests`: 44 passed, 0 failed; `kyverno test
+- `kyverno test policies/tests`: 48 passed, 0 failed; `kyverno test
   sandboxing/tests`: 3 passed, 0 failed.
 - `falco --validate` pinned container: `mcp-runtime-rules.yaml: Ok`;
   `tests/invalid-rule.yaml: Invalid`.
@@ -290,9 +292,12 @@ ADR-002).
 - `checkov -d . --framework kubernetes`: 254 passed, 0 failed, 12 skipped
   (11 documented inline skips for the node-level kube-bench Job, 1 documented
   demo image-tag skip).
-- `scripts/red-team-verify.sh --offline`: 5 Kyverno `apply` checks + 2
-  Kyverno unit test rows + 2 Falco validation rows all PASS (9 passed, 0
+- `scripts/red-team-verify.sh --offline`: 6 Kyverno `apply` checks + 2
+  Kyverno unit test rows + 2 Falco validation rows all PASS (10 passed, 0
   failed in CI).
+- `scripts/red-team-verify.sh --live`, admission checks: all PASS on 25 Dec 2026
+  on a throwaway k3s `1.35` cluster with Kyverno chart `3.10.0`. Not yet run on
+  EKS.
 - `yamllint`, `actionlint`, `bash -n`, Gitleaks, and kubeconform strict all
   exit 0; no plaintext secrets or Kubernetes `Secret` manifests are committed.
 

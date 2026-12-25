@@ -18,7 +18,7 @@ baseline, and chart values for the dedicated `security` namespace.
 | `cluster/03-disallow-hostpath.yaml` | `ValidatingPolicy` `disallow-hostpath`: blocks `hostPath` volumes |
 | `cluster/04-verify-image-signatures.yaml` | `ImageValidatingPolicy` `verify-image-signatures`: keyless Cosign signature verification for `ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening*`, GitHub OIDC identity pinning, Rekor transparency log (`insecureIgnoreTlog: false`), `mutateDigest: true`, `required: true`, `verifyDigest: true` |
 | `namespaces/restricted-baseline.yaml` | `Namespace` `mcp-sandboxed` with `pod-security.kubernetes.io/enforce/audit/warn: restricted` (`latest`) |
-| `tests/kyverno-test.yaml`, `tests/resources/pods.yaml` | `kyverno test` manifest + 11 pod fixtures covering pass/fail cases for every policy |
+| `tests/kyverno-test.yaml`, `tests/resources/pods.yaml` | `kyverno test` manifest + 12 pod fixtures covering pass/fail cases for every policy |
 | `kyverno-values.yaml` | Helm values for Kyverno chart `3.10.0` (`v1.20.0`) with ECR mirror override guidance and `kube-system`/`security` webhook exclusions |
 
 Project 3's `apps` namespace already enforces `restricted`; these policies do
@@ -39,7 +39,7 @@ kyverno test policies/tests
 bash scripts/validate-k8s.sh
 ```
 
-Current test result: **44 tests passed, 0 failed** (`kyverno v1.20.0`).
+Current test result: **48 tests passed, 0 failed** (`kyverno v1.20.0`).
 
 Offline red-team fixtures can be run directly with `kyverno apply`, for
 example:
@@ -54,7 +54,9 @@ kyverno apply policies/cluster/ \
 
 - Policies apply only to Pods created/updated in namespaces `apps` and
   `mcp-sandboxed` (`matchConditions`), so `kube-system`, `security`,
-  `observability`, and other namespaces are not blocked.
+  `observability`, and other namespaces are not blocked. They also check debug
+  containers added to a running pod (`kubectl debug`), which is why each policy
+  lists `pods/ephemeralcontainers` next to `pods`.
 - `04-verify-image-signatures.yaml` only verifies images matching
   `ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening*`; images from other
   registries are skipped by `matchImageReferences` (covered by positive scope
@@ -62,7 +64,13 @@ kyverno apply policies/cluster/ \
 - Trusted signer identities are exact for
   `supply-chain.yml@refs/heads/main` and regexp-scoped to `vX.Y.Z*` tags from
   the same workflow. Rekor verification is mandatory (`insecureIgnoreTlog:
-  false`).
+  false`). Each identity has its own attestor, because Kyverno `v1.20.0`
+  refuses every image if one attestor lists several identities.
+- The signature check has a limit of 30 seconds, the highest value Kubernetes
+  allows. It took 8 to 15 seconds in a test cluster on a home connection; the
+  default limit is 10 seconds.
+- The signature tests look up two real images of the demo app, one signed and
+  one from before signing worked. Do not delete them from GHCR.
 - Keyless verification looks up the image in its registry and Rekor; the
   NAT-less Project 3 VPC needs registry/Rekor reachability or an operator
   overlay aligned to an ECR mirror.
