@@ -139,15 +139,19 @@ enforces `restricted`; `platform`/`observability` are untouched.
   `https://rekor.sigstore.dev` with `insecureIgnoreTlog: false`, and sets
   `mutateDigest: true`, `required: true`, `verifyDigest: true`.
 
-**Tests (`kyverno test policies/tests`):** 44 assertions pass against 4 CEL
-policies and 11 fixtures, covering positive/negative cases for every policy.
+**Tests (`kyverno test policies/tests`):** 48 assertions pass against 4 CEL
+policies and 12 fixtures, covering positive/negative cases for every policy.
 For `ImageValidatingPolicy`, out-of-scope images are confirmed to bypass image
-verification (positive scope control), while in-scope unsigned images are
-rejected (negative). A positive *signed* in-scope image cannot be produced
-before the first trusted `main` push signs the demo image; full keyless
-signature + Rekor verification is executed by the supply-chain workflow's
-`cosign verify` step on trusted refs and will be exercised by live admission
-after the first signed build.
+verification (positive scope control), a signed in-scope image is accepted, and
+in-scope unsigned images are rejected. Both in-scope images are real builds in
+GHCR, pinned by digest.
+
+**Correction, 25 Dec 2026:** the first version of the signature policy refused
+every in-scope image, signed or not. It listed two identities in one attestor,
+which Kyverno `v1.20.0` does not support. The tests did not show it, because
+there was no signed image among the fixtures and the "unsigned" one used a tag
+that did not exist. The policies also did not check debug containers. Both are
+fixed and tested against a real cluster.
 
 ### 4. NAT-less EKS mirror guidance
 

@@ -1,9 +1,37 @@
+# A real build from before the signing job worked. Everything else is allowed, so
+# only the missing signature can be the reason for a refusal.
 apiVersion: v1
 kind: Pod
 metadata:
   name: red-team-unsigned-image
   namespace: apps
 spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
   containers:
     - name: app
-      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:1.2.3
+      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:d817731bfefc8e0e1969ba5a9cd53bc7451accb8@sha256:837d4e68198b0d6cabc58c00841178a9db8a2084a8e32148133fbd2131ff2e1e
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi

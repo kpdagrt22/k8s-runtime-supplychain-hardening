@@ -105,6 +105,21 @@ spec:
       hostPath:
         path: /var/run
 ---
+# Built and signed by the supply-chain workflow on main. The tests look up the
+# real signature, so keep this image in the registry. The digest is needed: the
+# Kyverno CLI does not look up tags and refuses an image without a digest.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: signed-in-scope-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:88a2ec75da0daf3c2e88a8b32239a7bcff86d179@sha256:befbeebe4c049f1f4438e16c2c5de0d3317f761b225de6060d0da5d8731b4b68
+---
+# A real build from before the signing job worked, so it has no signature. Keep
+# this image in the registry too.
 apiVersion: v1
 kind: Pod
 metadata:
@@ -113,7 +128,7 @@ metadata:
 spec:
   containers:
     - name: app
-      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:1.2.3
+      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:d817731bfefc8e0e1969ba5a9cd53bc7451accb8@sha256:837d4e68198b0d6cabc58c00841178a9db8a2084a8e32148133fbd2131ff2e1e
 ---
 apiVersion: v1
 kind: Pod
@@ -123,4 +138,4 @@ metadata:
 spec:
   containers:
     - name: tool
-      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:1.2.3
+      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:d817731bfefc8e0e1969ba5a9cd53bc7451accb8@sha256:837d4e68198b0d6cabc58c00841178a9db8a2084a8e32148133fbd2131ff2e1e

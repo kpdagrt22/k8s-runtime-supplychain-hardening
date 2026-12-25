@@ -1,0 +1,36 @@
+# Built and signed by the supply-chain workflow on main.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: red-team-signed-image
+  namespace: apps
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:88a2ec75da0daf3c2e88a8b32239a7bcff86d179@sha256:befbeebe4c049f1f4438e16c2c5de0d3317f761b225de6060d0da5d8731b4b68
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi

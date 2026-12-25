@@ -21,6 +21,7 @@ results:
       - bad-host-namespaces-pod
       - bad-hostport-pod
       - bad-hostpath-pod
+      - signed-in-scope-pod
       - unsigned-in-scope-pod
       - unsigned-sandboxed-pod
     result: pass
@@ -44,6 +45,7 @@ results:
       - bad-untagged-pod
       - bad-registry-port-untagged-pod
       - bad-hostpath-pod
+      - signed-in-scope-pod
       - unsigned-in-scope-pod
       - unsigned-sandboxed-pod
     result: pass
@@ -69,6 +71,7 @@ results:
       - bad-privileged-pod
       - bad-host-namespaces-pod
       - bad-hostport-pod
+      - signed-in-scope-pod
       - unsigned-in-scope-pod
       - unsigned-sandboxed-pod
     result: pass
@@ -79,8 +82,8 @@ results:
       - bad-hostpath-pod
     result: fail
 
-  # policy 04: verify-image-signatures (out-of-scope images pass/skip image
-  # verification via matchImageReferences; in-scope unsigned images are rejected)
+  # policy 04: verify-image-signatures (images outside the scope are not checked;
+  # in scope, the signed image passes and the unsigned one is rejected)
   - isImageValidatingPolicy: true
     kind: Pod
     policy: verify-image-signatures
@@ -94,6 +97,7 @@ results:
       - bad-host-namespaces-pod
       - bad-hostport-pod
       - bad-hostpath-pod
+      - signed-in-scope-pod
     result: pass
   - isImageValidatingPolicy: true
     kind: Pod
