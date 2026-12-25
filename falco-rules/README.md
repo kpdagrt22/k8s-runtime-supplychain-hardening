@@ -7,8 +7,9 @@ modern-eBPF Helm values for `falcosecurity/falco` chart `9.2.2`.
 
 | File | Purpose |
 | --- | --- |
-| `mcp-runtime-rules.yaml` | Self-contained custom rules: unexpected shell spawn in gateway container, sensitive secret file read by gateway container, outbound connection to IMDS `169.254.169.254` |
+| `mcp-runtime-rules.yaml` | Self-contained custom rules: unexpected shell spawn in gateway container, sensitive secret file read by gateway container, outbound connection to IMDS `169.254.169.254`, also when it is blocked or refused |
 | `tests/invalid-rule.yaml` | Intentionally invalid rule (`mcp_nonexistent_field`) used as the negative `falco --validate` fixture |
+| `tests/detect.sh` | Starts Falco with these rules on the kernel of the machine, does what they must catch in a test container, and checks the alerts. Runs in CI |
 | `values.yaml` | Falco chart `9.2.2` values: `driver.kind: modern_ebpf`, `leastPrivileged: true`, `driver.loader.enabled: false`, `falcoctl` pulls disabled, repo-managed rules ConfigMap mounted at `/etc/falco/rules.d/`, ECR mirror guidance |
 
 ## Validation (CI and local)
@@ -35,6 +36,13 @@ fi
 items), not a Falco configuration map; configuration validation uses
 `falco -c falco.yaml --dry-run`. The rules file is self-contained so it
 validates without upstream rule macros.
+
+Do the rules also fire? This starts Falco on your own kernel (Linux, or Docker
+Desktop) and takes about 15 seconds:
+
+```bash
+bash falco-rules/tests/detect.sh
+```
 
 ## Helm chart values and NAT-less notes
 

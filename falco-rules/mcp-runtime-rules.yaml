@@ -53,24 +53,34 @@
 - rule: Outbound Connection to IMDS
   desc: >-
     Detects an outbound container connection to the AWS EC2 Instance Metadata
-    Service address 169.254.169.254. Project 3 workloads use Pod Identity and
+    Service address 169.254.169.254, also when it fails, for example because a
+    NetworkPolicy blocks it. Project 3 workloads use Pod Identity and
     IMDSv2 hop limit 1; attempts to reach IMDS from application containers
     indicate credential-theft attempts or SSRF.
+  # A connection that fails at once never gets an fd.sip. Its target is only in
+  # evt.arg.addr, as <ip>:<port>.
   condition: >-
     (
-      evt.type = connect or
+      (
+        evt.type = connect and
+        (
+          fd.sip in (imds_ip_addresses) or
+          evt.arg.addr contains "169.254.169.254:"
+        )
+      ) or
       (
         evt.type in (sendto, sendmsg) and
+        fd.sip in (imds_ip_addresses) and
         fd.l4proto != tcp and
         fd.connected = false and
         fd.name_changed = true
       )
     ) and
-    fd.sip in (imds_ip_addresses) and
     container.id != host
   output: >-
     Outbound connection to AWS IMDS detected (user=%user.name
     container=%container.name image=%container.image.repository
-    command=%proc.cmdline dest=%fd.sip:%fd.sport evt=%evt.type)
+    command=%proc.cmdline dest=%fd.sip:%fd.sport addr=%evt.arg.addr
+    result=%evt.res evt=%evt.type)
   priority: CRITICAL
   tags: [container, network, aws, imds, mcp, mitre_credential_access, T1552.005]

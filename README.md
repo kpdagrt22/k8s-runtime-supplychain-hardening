@@ -246,6 +246,14 @@ interface endpoints. Mirror `reg.kyverno.io/kyverno/*:v1.20.0`,
 artifacts into ECR/S3 or a custom AMI; ECR override examples are in
 `policies/kyverno-values.yaml`, `falco-rules/values.yaml`,
 `benchmarks/trivy-operator-values.yaml`, and `sandboxing/README.md`.
+
+**Which images are checked for a signature:** only images from
+`ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening*`. An unsigned image from
+any other registry, such as `nginx`, is allowed if it has a fixed tag and passes
+the other policies. To check more images, add them to `matchImageReferences` in
+`policies/cluster/04-verify-image-signatures.yaml`, with an attestor for whoever
+signs them.
+
 Falco host-side syscall visibility into gVisor Sentry sandboxes is limited;
 pair gVisor with admission policy, NetworkPolicy, and IMDSv2 hop limits (see
 ADR-002).
@@ -292,6 +300,8 @@ ADR-002).
 - `checkov -d . --framework kubernetes`: 254 passed, 0 failed, 12 skipped
   (11 documented inline skips for the node-level kube-bench Job, 1 documented
   demo image-tag skip).
+- `falco-rules/tests/detect.sh`: 5 expected alerts raised on the kernel of the CI
+  runner, none for another address.
 - `scripts/red-team-verify.sh --offline`: 6 Kyverno `apply` checks + 2
   Kyverno unit test rows + 2 Falco validation rows all PASS (10 passed, 0
   failed in CI).
