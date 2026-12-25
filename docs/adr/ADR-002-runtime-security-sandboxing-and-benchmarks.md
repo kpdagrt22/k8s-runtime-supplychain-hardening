@@ -108,7 +108,7 @@ use supported instance types.
   1. `Unexpected Shell Spawned in Gateway Container` — execve/execveat of shell
      binaries in the distroless gateway container.
   2. `Sensitive Secret File Read by Gateway Container` — open-for-read of
-     `/var/run/secrets/...`, `/etc/shadow`, or `/proc/1/environ`.
+     `/var/run/secrets/...`, `/run/secrets/...`, `/etc/shadow`, or `/proc/1/environ`.
   3. `Outbound Connection to IMDS` — outbound TCP/UDP connection to
      `169.254.169.254`, also when it fails. Until 25 Dec 2026 the rule missed
      connections that failed at once, because Falco then has no `fd.sip`.
