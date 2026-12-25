@@ -1,0 +1,74 @@
+# Stand-ins for the gateway and for an untrusted agent. Their image has a shell
+# and Python, so that the test can do what an attacker does after breaking in.
+# The real images have neither.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gateway
+  namespace: apps
+  labels:
+    app.kubernetes.io/name: mcp-oauth21-security-gateway
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: gateway
+      image: python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
+      command: ["python3", "-m", "http.server", "8080", "--directory", "/tmp"]
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+      readinessProbe:
+        tcpSocket:
+          port: 8080
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 500m
+          memory: 128Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: agent
+  namespace: mcp-sandboxed
+  labels:
+    app.kubernetes.io/name: mcp-agent
+spec:
+  runtimeClassName: gvisor
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: agent
+      image: python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
+      command: ["python3", "-m", "http.server", "8080", "--directory", "/tmp"]
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+      readinessProbe:
+        tcpSocket:
+          port: 8080
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi

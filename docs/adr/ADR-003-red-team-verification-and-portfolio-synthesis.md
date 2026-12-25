@@ -65,13 +65,14 @@ Offline checks performed by the harness:
      the harness treats the rejection as PASS.
 5. **Structured summary:** a uniform `CHECK | RESULT | DETAIL` table plus
    `Summary: N passed, M failed`; any FAIL exits non-zero so regressions fail
-   CI. The harness is cluster-independent (no kubeconfig required), and CI
-   never performs live admission requests or signing changes.
+   CI. The offline harness needs no cluster and no kubeconfig.
 
 ### 2. Live mode is operator-driven, read-only/server-dry-run only
 
 `scripts/red-team-verify.sh --live` is for an operator workstation with
-`kubectl` access to the Project 3 cluster. It is never run in CI. It:
+`kubectl` access to the Project 3 cluster. Since 25 Dec 2026, CI also runs it on
+its own throwaway cluster (`tests/cluster/`), because offline checks cannot show
+that the components work together. It:
 
 - Requires `kubectl` and a reachable API server; exits with a clear error
   otherwise.

@@ -52,7 +52,7 @@ kubectl -n security logs job/kube-bench-eks
 - **NAT-less VPC:** mirror `aquasec/kube-bench:v0.17.0` into ECR and override
   the Job image reference before running in Project 3's private subnets.
 
-## Trivy Operator (operator procedure, not run by CI)
+## Trivy Operator (CI does the same on a throwaway cluster)
 
 ```bash
 helm repo add aqua https://aquasecurity.github.io/helm-charts
@@ -88,8 +88,8 @@ each node-scanner exception (hostPID, hostPath, root/capabilities, and
 `CKV2_K8S_6` for the short-lived non-application Job in `security`); the
 sandboxed MCP agent pod, RuntimeClass, NetworkPolicies, security namespace,
 policies, and hardened demo manifest pass Checkov with 0 failures. CI
-`skip_path` excludes only `policies/tests` (intentionally insecure policy test
-inputs). See ADR-002.
+`skip_path` excludes only test inputs: `policies/tests` (insecure on purpose) and
+`tests/cluster`. See ADR-002.
 
 ## Compliance report template
 
