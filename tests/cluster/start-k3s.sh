@@ -24,6 +24,16 @@ mkdir -p "${CONTAINERD_DIR}"
   sed -n '/runtimes\.runsc\]/,$p' "${REPO_ROOT}/sandboxing/eks-al2023/containerd-gvisor.toml"
 } > "${CONTAINERD_DIR}/config-v3.toml.tmpl"
 
+# Docker Hub limits downloads per address, and CI machines share addresses. k3s
+# falls back to Docker Hub for images that the mirror does not have.
+mkdir -p /etc/rancher/k3s
+cat > /etc/rancher/k3s/registries.yaml <<'EOF'
+mirrors:
+  docker.io:
+    endpoint:
+      - https://mirror.gcr.io
+EOF
+
 # A stand-in for the AWS metadata service, on this machine only.
 ip address replace 169.254.169.254/32 dev lo
 systemd-run --quiet --unit fake-metadata -p DynamicUser=yes \
