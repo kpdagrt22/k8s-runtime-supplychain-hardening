@@ -56,6 +56,7 @@ jobs:
             supply-chain/scripts/scan-image.sh \
             supply-chain/scripts/verify-signature.sh \
             sandboxing/eks-al2023/install-gvisor.sh \
+            falco-rules/tests/detect.sh \
             scripts/red-team-verify.sh; do
             bash -n "${script}"
           done
@@ -86,6 +87,9 @@ jobs:
           else
             echo "negative fixture tests/invalid-rule.yaml rejected as expected"
           fi
+
+      - name: Check that Falco raises the alerts on a real kernel
+        run: bash falco-rules/tests/detect.sh
 
       - name: Run offline red-team verification harness
         env:

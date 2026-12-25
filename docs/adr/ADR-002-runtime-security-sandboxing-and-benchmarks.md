@@ -110,7 +110,8 @@ use supported instance types.
   2. `Sensitive Secret File Read by Gateway Container` — open-for-read of
      `/var/run/secrets/...`, `/etc/shadow`, or `/proc/1/environ`.
   3. `Outbound Connection to IMDS` — outbound TCP/UDP connection to
-     `169.254.169.254`.
+     `169.254.169.254`, also when it fails. Until 25 Dec 2026 the rule missed
+     connections that failed at once, because Falco then has no `fd.sip`.
 - **CI validation:** pinned Falco container runs `falco --validate
   /rules/mcp-runtime-rules.yaml` (must pass) and `falco --validate
   /rules/tests/invalid-rule.yaml` (unknown field `mcp_nonexistent_field`, must
