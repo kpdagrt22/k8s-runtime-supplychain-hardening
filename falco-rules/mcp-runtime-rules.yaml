@@ -33,13 +33,15 @@
     Detects reads of service-account tokens, mounted secret files, or system
     credential files by the gateway container. Runtime secrets for the gateway
     are delivered through External Secrets Operator as environment variables;
-    the gateway should not read token/secret paths at runtime.
+    the gateway should not read token/secret paths at runtime. In most images
+    /var/run is a link to /run, so both paths lead to the same files.
   condition: >-
     evt.type in (open, openat, openat2) and
     evt.is_open_read = true and
     gateway_container and
     (
       fd.name startswith /var/run/secrets/ or
+      fd.name startswith /run/secrets/ or
       fd.name = /etc/shadow or
       fd.name startswith /proc/1/environ
     )

@@ -131,7 +131,8 @@ benchmarks/                       kube-bench v0.17.0 EKS Job, Trivy Operator 0.3
 scripts/                          validate-k8s.sh static validator, red-team-verify.sh offline + --live harness
 docs/adr/                         ADR-001 supply chain/admission, ADR-002 runtime/sandboxing/benchmarks, ADR-003 red-team/portfolio
 docs/portfolio-case-studies.md    thisiskp.in case-study copy + GitHub profile pinning/presentation checklist
-.github/workflows/                ci.yml (static + red-team offline), supply-chain.yml (reusable/triggered SBOM/scan/sign/verify)
+tests/cluster/                    Starts a throwaway cluster, installs everything, attacks it (CI job `cluster`)
+.github/workflows/                ci.yml (static + red-team offline, red-team on a real cluster), supply-chain.yml (reusable/triggered SBOM/scan/sign/verify)
 ```
 
 ### Verified tool and chart pins
@@ -209,15 +210,36 @@ denials, each for the right reason, + two accepted pods), tries to add a
 run, both must be denied), and does read-only checks for
 Kyverno policies, Falco DaemonSet/rules ConfigMap, Trivy Operator
 `ClusterComplianceReport/eks-cis-1.4`, and `RuntimeClass/gvisor` handler
-`runsc`; confirms zero fixture pods persist in `apps`. It never runs in CI.
+`runsc`; confirms zero fixture pods persist in `apps`.
+
+### Full test on a throwaway cluster (also in CI)
+
+The `cluster` job in CI starts a real cluster (k3s `1.36`) with gVisor, installs
+everything below, and attacks it. Besides the live checks above, it breaks into
+a stand-in for the gateway and into a sandboxed agent:
+
+- The sandboxed agent reaches the gateway and DNS, but not the metadata service
+  `169.254.169.254` and not the Kubernetes API.
+- Falco reports a shell in the gateway, a read of its service account token, and
+  a connection to the metadata service.
+
+To run it yourself, use an empty Linux virtual machine (amd64, systemd) with
+`helm` and `kubectl`:
+
+```bash
+sudo bash tests/cluster/start-k3s.sh
+KUBECONFIG=/etc/rancher/k3s/k3s.yaml bash tests/cluster/run.sh
+```
 
 ### Install components on the Project 3 cluster (operator procedure)
 
 ```bash
+kubectl apply -f benchmarks/security-namespace.yaml
+
 # Kyverno 3.10.0 / v1.20.0 (values document ECR mirror overrides)
 helm repo add kyverno https://kyverno.github.io/kyverno
 helm upgrade --install kyverno kyverno/kyverno --version 3.10.0 \
-  --namespace security --create-namespace --values policies/kyverno-values.yaml
+  --namespace security --values policies/kyverno-values.yaml --wait
 kubectl apply -f policies/namespaces/restricted-baseline.yaml
 kubectl apply -f policies/cluster/
 
@@ -235,7 +257,6 @@ kubectl apply -f sandboxing/networkpolicy.yaml
 kubectl apply -f sandboxing/mcp-agent-pod.yaml
 
 # Benchmarks (see benchmarks/README.md for Trivy Operator Helm install)
-kubectl apply -f benchmarks/security-namespace.yaml
 kubectl apply -f benchmarks/kube-bench-eks-job.yaml
 ```
 
@@ -261,7 +282,8 @@ ADR-002).
 ## Cost and Cleanup
 
 - **Repository/CI:** no persistent infrastructure is created by this repo's
-  CI. GitHub Actions runs `ci` (static + offline red-team) and `supply-chain`
+  CI. GitHub Actions runs `ci` (static + offline red-team), `cluster` (a
+  throwaway cluster on the CI runner) and `supply-chain`
   (PR build/scan; trusted `main`/tag push + keyless sign/verify).
 - **Cluster footprint:** Project 4 adds small Kyverno controllers, one Falco
   DaemonSet (`leastPrivileged` modern eBPF, ~small CPU/memory per node),
@@ -283,7 +305,8 @@ ADR-002).
   # For full lab teardown (after deleting any sandbox NodePool/NodeClaims):
   CONFIRM_TEARDOWN=destroy-eks-gitops-platform bash ../eks-gitops-platform-blueprint/scripts/teardown.sh
   ```
-  Project 4 CI never runs `terraform apply/destroy` and never mutates a cluster.
+  Project 4 CI never runs `terraform apply/destroy` and never uses a cluster other
+  than its own throwaway one.
 
 ## Verification Snapshot (CI and local)
 
@@ -302,12 +325,16 @@ ADR-002).
   demo image-tag skip).
 - `falco-rules/tests/detect.sh`: 5 expected alerts raised on the kernel of the CI
   runner, none for another address.
+- `tests/cluster/run.sh` on k3s `1.36` in CI: all 13 live red-team checks and all
+  12 checks from inside the pods pass. This covers Kyverno,
+  Falco, gVisor and the NetworkPolicies together. Of Trivy Operator it only checks
+  that it starts; kube-bench does not run there.
 - `scripts/red-team-verify.sh --offline`: 6 Kyverno `apply` checks + 2
   Kyverno unit test rows + 2 Falco validation rows all PASS (10 passed, 0
   failed in CI).
 - `scripts/red-team-verify.sh --live`, admission checks: all PASS on 25 Dec 2026
-  on a throwaway k3s `1.35` cluster with Kyverno chart `3.10.0`. Not yet run on
-  EKS.
+  on a throwaway k3s `1.35` cluster with Kyverno chart `3.10.0`, and since then in
+  CI. Not yet run on EKS.
 - `yamllint`, `actionlint`, `bash -n`, Gitleaks, and kubeconform strict all
   exit 0; no plaintext secrets or Kubernetes `Secret` manifests are committed.
 

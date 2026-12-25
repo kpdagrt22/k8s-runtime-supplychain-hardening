@@ -63,7 +63,7 @@ bash falco-rules/tests/detect.sh
   clusters. If enabling falcoctl in a connected cluster, mirror
   `falcosecurity/falcoctl:0.14.3` and the rules artifact as well.
 
-### Operator install procedure (not run by CI)
+### Install (CI does the same on a throwaway cluster)
 
 ```bash
 helm repo add falcosecurity https://falcosecurity.github.io/charts

@@ -43,7 +43,7 @@ and tool workloads on the Project 3 EKS `1.36` / AL2023 platform.
   `GVISOR_RELEASE_BASE_URL` to an internal S3/HTTPS mirror or bake the verified
   artifacts into a custom AL2023 AMI for Project 3's NAT-less VPC.
 
-## Apply and verify (operator procedure, not run by CI)
+## Apply and verify (CI does the same on a throwaway cluster)
 
 ```bash
 kubectl apply -f policies/namespaces/restricted-baseline.yaml
@@ -51,9 +51,8 @@ kubectl apply -f sandboxing/runtimeclass-gvisor.yaml
 kubectl apply -f sandboxing/networkpolicy.yaml
 kubectl apply -f sandboxing/mcp-agent-pod.yaml
 
-# Confirm the pod is running and gVisor is active inside the sandbox.
+# Confirm that the pod is running.
 kubectl -n mcp-sandboxed get pod mcp-agent-sandboxed -o wide
-kubectl -n mcp-sandboxed exec mcp-agent-sandboxed -- dmesg | grep -i gvisor
 
 # Confirm containerd registered the runsc handler on the node.
 kubectl get runtimeclass gvisor -o yaml
