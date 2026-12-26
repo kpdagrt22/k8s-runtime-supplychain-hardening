@@ -235,8 +235,8 @@ run_offline_checks() {
   run_kyverno_test_case "kyverno policy unit tests" "policies/tests"
   run_kyverno_test_case "kyverno sandboxing policy test" "sandboxing/tests"
 
-  run_falco_case "falco: custom MCP rules validate" \
-    "/rules/mcp-runtime-rules.yaml" "pass"
+  run_falco_case "falco: rules validate" \
+    "/rules/rules.yaml" "pass"
   run_falco_case "falco: invalid rule rejected" \
     "/rules/tests/invalid-rule.yaml" "fail"
 }
@@ -341,11 +341,11 @@ run_live_checks() {
 
   set +e
   out="$(kubectl -n security get daemonset falco --no-headers 2>&1 \
-    && kubectl -n security get configmap falco-mcp-runtime-rules --no-headers 2>&1)"
+    && kubectl -n security get configmap falco-rules --no-headers 2>&1)"
   rc=$?
   set -e
   if (( rc == 0 )); then
-    record "live: Falco DaemonSet and rules ConfigMap" "PASS" "security/falco + security/falco-mcp-runtime-rules"
+    record "live: Falco DaemonSet and rules ConfigMap" "PASS" "security/falco + security/falco-rules"
   else
     record "live: Falco DaemonSet and rules ConfigMap" "FAIL" "Falco DaemonSet or rules ConfigMap missing"
   fi

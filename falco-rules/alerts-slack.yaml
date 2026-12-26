@@ -1,0 +1,7 @@
+# Sends each alert to Slack, through Falcosidekick. README.md explains how, and
+# what to change for other tools.
+falcosidekick:
+  enabled: true
+  config:
+    # A Secret in the same namespace with the key SLACK_WEBHOOKURL.
+    existingSecret: falco-alerts

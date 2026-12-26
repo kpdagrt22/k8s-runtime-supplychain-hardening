@@ -1,24 +1,35 @@
-# Falco Helm chart 9.2.2 (Falco 0.45.2) values for the dedicated `security`
-# namespace and the NAT-less Project 3 EKS VPC.
-#
-# NAT-less ECR mirror override example (Project 3 has no NAT Gateway; only ECR
-# interface endpoints are reachable):
-#   image:
-#     registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
-#     repository: falcosecurity/falco
-#     tag: "0.45.2"
-# For connected environments, `falcoctl` can be re-enabled to install/follow
-# the upstream falco-rules artifact (mirroring falcosecurity/falcoctl:0.14.3),
-# but for the NAT-less lab both artifact pulls stay disabled and the
-# repo-managed rules ConfigMap is mounted instead.
+# Settings for the Falco chart 9.2.2 (Falco 0.45.2). README.md has the command
+# that installs it, together with the rules.
+
+# Your settings for the rules. Lists that you leave out keep their default.
+customRules:
+  settings.yaml: |-
+    # The Kubernetes namespaces to watch.
+    - list: watched_namespaces
+      items: [apps]
+      override:
+        items: replace
+
+    # Names of containers for which this is normal, for example:
+    # - list: containers_that_read_secrets
+    #   items: [ingress-controller]
+    #   override:
+    #     items: replace
+
+falco:
+  # Only the rules above. Without this, Falco also loads its own.
+  rules_files:
+    - /etc/falco/rules.d
 
 driver:
   kind: modern_ebpf
   modernEbpf:
+    # Four capabilities instead of a privileged container.
     leastPrivileged: true
   loader:
     enabled: false
 
+# Would download rules from the internet while Falco runs.
 falcoctl:
   artifact:
     install:
@@ -26,17 +37,8 @@ falcoctl:
     follow:
       enabled: false
 
-falco:
-  rules_files:
-    - /etc/falco/rules.d/mcp-runtime-rules.yaml
-
-mounts:
-  volumes:
-    - name: mcp-runtime-rules
-      configMap:
-        name: falco-mcp-runtime-rules
-        defaultMode: 0440
-  volumeMounts:
-    - name: mcp-runtime-rules
-      mountPath: /etc/falco/rules.d
-      readOnly: true
+# Nodes without internet access need a copy of the image:
+# image:
+#   registry: 123456789012.dkr.ecr.ap-south-1.amazonaws.com
+#   repository: falcosecurity/falco
+#   tag: "0.45.2"

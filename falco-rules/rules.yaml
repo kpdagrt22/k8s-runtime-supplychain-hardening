@@ -1,0 +1,102 @@
+# Raises an alert when a container does what an attacker does after breaking in.
+# These rules need no others. README.md explains the alerts and the settings.
+
+# Settings. Change them in values.yaml, not here, so that you can update this file.
+
+# The Kubernetes namespaces to watch.
+- list: watched_namespaces
+  items: [apps]
+
+# Names of containers for which this is normal.
+- list: containers_that_start_shells
+  items: []
+- list: containers_that_read_secrets
+  items: []
+- list: containers_that_use_the_metadata_service
+  items: []
+
+# Which containers to watch. Without Kubernetes, use for example container.name.
+- macro: watched_container
+  condition: container.id != host and k8s.ns.name in (watched_namespaces)
+
+
+- list: shells
+  items: [sh, bash, dash, ash, ksh, zsh, csh, tcsh]
+
+- list: metadata_service_addresses
+  items: ["169.254.169.254"]
+
+# Not the first process of a container: many images start with a shell script.
+- rule: Shell in a container
+  desc: >-
+    Somebody started a shell in a running container. Applications rarely do that,
+    but it is the first step after most break-ins.
+  condition: >-
+    evt.type in (execve, execveat) and
+    watched_container and
+    proc.name in (shells) and
+    proc.vpid != 1 and
+    not container.name in (containers_that_start_shells)
+  output: >-
+    Shell in a container (namespace=%k8s.ns.name pod=%k8s.pod.name
+    container=%container.name image=%container.image.repository
+    user=%user.name command=%proc.cmdline parent=%proc.pname)
+  priority: CRITICAL
+  tags: [container, mitre_execution, T1059.004]
+
+# In most images, /var/run is a link to /run, so both lead to the same files.
+- rule: Read of a secret in a container
+  desc: >-
+    A container read its Kubernetes token, a mounted secret, the environment of a
+    process, or the password file. An attacker looks there for the next target.
+  condition: >-
+    evt.type in (open, openat, openat2) and
+    evt.is_open_read = true and
+    watched_container and
+    (
+      fd.name startswith /var/run/secrets/ or
+      fd.name startswith /run/secrets/ or
+      fd.name = /etc/shadow or
+      (fd.name startswith /proc/ and fd.name endswith /environ)
+    ) and
+    not container.name in (containers_that_read_secrets)
+  output: >-
+    Read of a secret in a container (namespace=%k8s.ns.name pod=%k8s.pod.name
+    container=%container.name image=%container.image.repository
+    user=%user.name file=%fd.name command=%proc.cmdline)
+  priority: CRITICAL
+  tags: [container, filesystem, mitre_credential_access, T1552.001, T1528]
+
+# Watches all containers, also outside the namespaces above. A connection that
+# fails at once never gets an fd.sip. Its target is only in evt.arg.addr, as
+# <ip>:<port>.
+- rule: Connection to the cloud metadata service
+  desc: >-
+    A container tried to reach the service that gives AWS, Azure and Google Cloud
+    machines their credentials. The alert also comes if a network policy blocks it.
+  condition: >-
+    (
+      (
+        evt.type = connect and
+        (
+          fd.sip in (metadata_service_addresses) or
+          evt.arg.addr contains "169.254.169.254:"
+        )
+      ) or
+      (
+        evt.type in (sendto, sendmsg) and
+        fd.sip in (metadata_service_addresses) and
+        fd.l4proto != tcp and
+        fd.connected = false and
+        fd.name_changed = true
+      )
+    ) and
+    container.id != host and
+    not container.name in (containers_that_use_the_metadata_service)
+  output: >-
+    Connection to the cloud metadata service (namespace=%k8s.ns.name
+    pod=%k8s.pod.name container=%container.name
+    image=%container.image.repository user=%user.name command=%proc.cmdline
+    addr=%evt.arg.addr result=%evt.res)
+  priority: CRITICAL
+  tags: [container, network, mitre_credential_access, T1552.005]

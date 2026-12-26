@@ -1,93 +1,77 @@
-# Falco Runtime Rules (`falco-rules/`)
+# Falco rules
 
-Custom Falco `0.45.2` rules for the Project 3 MCP OAuth 2.1 gateway and
-modern-eBPF Helm values for `falcosecurity/falco` chart `9.2.2`.
+They raise an alert when a container does what an attacker does after breaking in. They watch any workload, need no other rules, and block nothing.
 
-## Files
+| Alert | What an attacker would be doing | When it is normal |
+| --- | --- | --- |
+| **Shell in a container** | Looking around after a break-in, or running commands through a hole in the application ([T1059.004](https://attack.mitre.org/techniques/T1059/004/)) | Somebody uses `kubectl exec`, or the application or a probe starts scripts |
+| **Read of a secret in a container** | Looking for passwords and tokens to get further: the Kubernetes token, mounted secrets below `/run/secrets`, the environment of a process, `/etc/shadow` ([T1552.001](https://attack.mitre.org/techniques/T1552/001/), [T1528](https://attack.mitre.org/techniques/T1528/)) | The application talks to the Kubernetes API |
+| **Connection to the cloud metadata service** | Asking the machine for its cloud credentials, often by tricking an application into opening an address ([T1552.005](https://attack.mitre.org/techniques/T1552/005/)). You also get the alert if a network policy blocks it. | Agents of the cloud provider |
 
-| File | Purpose |
+The first two watch the namespaces you name. The third watches all containers.
+
+## Install
+
+1. In [`values.yaml`](values.yaml), put your namespaces into `watched_namespaces`. The default is `apps`.
+
+2. Install Falco with the rules:
+
+   ```bash
+   kubectl apply -f benchmarks/security-namespace.yaml
+   helm repo add falcosecurity https://falcosecurity.github.io/charts
+   helm upgrade --install falco falcosecurity/falco --version 9.2.2 \
+     --namespace security --values falco-rules/values.yaml \
+     --set-file 'customRules.rules\.yaml=falco-rules/rules.yaml'
+   ```
+
+3. Try it. Take a pod that has a shell:
+
+   ```bash
+   kubectl -n apps exec <pod> -- sh -c 'cat /etc/shadow'
+   kubectl -n security logs daemonset/falco -c falco
+   ```
+
+Watch for a few days. For each alert that is normal, add the name of the container to one of these lists in `values.yaml`:
+
+| List | Turns off |
 | --- | --- |
-| `mcp-runtime-rules.yaml` | Self-contained custom rules: unexpected shell spawn in gateway container, sensitive secret file read by gateway container, outbound connection to IMDS `169.254.169.254`, also when it is blocked or refused |
-| `tests/invalid-rule.yaml` | Intentionally invalid rule (`mcp_nonexistent_field`) used as the negative `falco --validate` fixture |
-| `tests/detect.sh` | Starts Falco with these rules on the kernel of the machine, does what they must catch in a test container, and checks the alerts. Runs in CI |
-| `values.yaml` | Falco chart `9.2.2` values: `driver.kind: modern_ebpf`, `leastPrivileged: true`, `driver.loader.enabled: false`, `falcoctl` pulls disabled, repo-managed rules ConfigMap mounted at `/etc/falco/rules.d/`, ECR mirror guidance |
+| `containers_that_start_shells` | Shell in a container |
+| `containers_that_read_secrets` | Read of a secret in a container |
+| `containers_that_use_the_metadata_service` | Connection to the cloud metadata service |
 
-## Validation (CI and local)
+## Send the alerts to somebody
 
-Pinned Falco container:
-`falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e`
+An alert that only sits in a log helps nobody. For Slack, create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks). Anyone who has its address can write to your channel, so it goes into a Secret:
 
 ```bash
-# Positive: custom rules must validate (exit 0)
-docker run --rm -v "$PWD/falco-rules:/rules:ro" \
-  falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e \
-  /usr/bin/falco --validate /rules/mcp-runtime-rules.yaml
-
-# Negative: broken fixture must fail validation (non-zero exit)
-if docker run --rm -v "$PWD/falco-rules:/rules:ro" \
-  falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e \
-  /usr/bin/falco --validate /rules/tests/invalid-rule.yaml; then
-  echo "error: invalid-rule.yaml unexpectedly validated" >&2
-  exit 1
-fi
+read -rsp "Address of the webhook: " address
+kubectl -n security create secret generic falco-alerts \
+  --from-literal=SLACK_WEBHOOKURL="${address}"
+helm upgrade falco falcosecurity/falco --version 9.2.2 \
+  --namespace security --values falco-rules/values.yaml \
+  --values falco-rules/alerts-slack.yaml \
+  --set-file 'customRules.rules\.yaml=falco-rules/rules.yaml'
 ```
 
-`falco --validate` expects a rules file (YAML list of `rule`/`macro`/`list`
-items), not a Falco configuration map; configuration validation uses
-`falco -c falco.yaml --dry-run`. The rules file is self-contained so it
-validates without upstream rule macros.
+This uses [Falcosidekick](https://github.com/falcosecurity/falcosidekick), which also knows PagerDuty, Splunk, Elasticsearch, Datadog and many others. Put the settings of your tool into the Secret instead, under the names from its [documentation](https://github.com/falcosecurity/falcosidekick/tree/master/docs/outputs).
 
-Do the rules also fire? This starts Falco on your own kernel (Linux, or Docker
-Desktop) and takes about 15 seconds:
+## When an alert comes
 
-```bash
-bash falco-rules/tests/detect.sh
-```
+1. **Was it one of you?** The alert names the pod, the container and the command. `kubectl exec` is in the audit log of the Kubernetes API as `pods/exec`, with the user. Without an entry there, the application itself probably did it.
+2. **Cut the pod off, but keep it.** Remove its labels, so that its Service and Deployment let go of it and a new one starts. Then block its network with a NetworkPolicy. If you delete the pod, the traces are gone.
+3. **Replace the secrets it had:** its Kubernetes token, its environment, and what is mounted in it. After a call to the metadata service, also the credentials of the machine.
+4. **Find the hole** in the application before you delete the pod.
 
-## Helm chart values and NAT-less notes
+## Limits
 
-- `driver.kind: modern_ebpf` selects the modern eBPF probe (no kernel module
-  build/loader); `driver.modernEbpf.leastPrivileged: true` uses capabilities
-  `CAP_BPF`, `CAP_SYS_RESOURCE`, `CAP_PERFMON`, `CAP_SYS_PTRACE` instead of a
-  fully privileged container. The DaemonSet still mounts host paths
-  (`/sys/kernel`, `/host/proc`, container-engine sockets), so it must run in
-  the dedicated `security` namespace with the documented privileged PSA
-  boundary (see ADR-002), never in `apps` or `mcp-sandboxed`.
-- `falcoctl.artifact.install.enabled` and `falcoctl.artifact.follow.enabled`
-  are disabled because Project 3's VPC has no NAT Gateway and cannot reach
-  GHCR/falcosecurity indexes at runtime. `falco.rules_files` loads only the
-  repo-managed `mcp-runtime-rules.yaml` mounted from ConfigMap
-  `falco-mcp-runtime-rules` at `/etc/falco/rules.d/`.
-- Mirror `docker.io/falcosecurity/falco:0.45.2` to ECR and override
-  `image.registry`/`repository`/`tag` (example in `values.yaml`) for NAT-less
-  clusters. If enabling falcoctl in a connected cluster, mirror
-  `falcosecurity/falcoctl:0.14.3` and the rules artifact as well.
+- **An attacker who knows the rules can avoid them,** for example with a shell under another name. The rules find the usual first steps.
+- **The first process of a container is not checked.** Many images start with a shell script. The [policies](../charts/workload-policies/README.md) decide which images may start.
+- **Mounted secrets in other places** than `/run/secrets` and `/var/run/secrets` are not watched.
+- **Falco sees little inside a gVisor sandbox,** because gVisor handles most system calls itself. The [sandbox](../sandboxing/README.md) relies on its network rules instead.
+- **Falco needs access to the node.** It runs in the namespace `security`, which allows that. Do not run applications there.
 
-### Install (CI does the same on a throwaway cluster)
+## Tests
 
-```bash
-helm repo add falcosecurity https://falcosecurity.github.io/charts
-helm repo update falcosecurity
-
-kubectl create namespace security --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n security create configmap falco-mcp-runtime-rules \
-  --from-file=mcp-runtime-rules.yaml=falco-rules/mcp-runtime-rules.yaml \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-helm upgrade --install falco falcosecurity/falco \
-  --version 9.2.2 \
-  --namespace security \
-  --values falco-rules/values.yaml
-```
-
-## Detection scope and gVisor visibility tradeoff
-
-- Rules target the gateway container by `container.name = gateway` (matching
-  the Project 3 gateway chart container name) and detect shell exec, sensitive
-  secret file opens, and IMDS connections.
-- Falco's host modern-eBPF probe observes host syscalls for `runc`/regular
-  containers. Syscalls inside gVisor `runsc` sandboxes are handled by the
-  gVisor Sentry in user space and are largely opaque to host-side Falco
-  syscall probes; gVisor pods therefore rely primarily on admission policy,
-  NetworkPolicy, IMDSv2 hop-limit protections, and gVisor isolation itself.
-  See ADR-002.
+- [`tests/detect.sh`](tests/detect.sh) starts Falco on your own kernel (Linux or Docker Desktop), attacks three containers and checks the alerts, also that there are none where there should be none. It takes about 20 seconds.
+- [`tests/cluster/run.sh`](../tests/cluster/run.sh) installs it in a cluster as described above, attacks two workloads and checks that the alerts arrive. A small web server stands in for Slack.
+- `falco --validate` checks the rules, and refuses [a wrong one](tests/invalid-rule.yaml).

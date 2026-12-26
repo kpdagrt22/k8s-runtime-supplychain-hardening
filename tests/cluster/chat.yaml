@@ -1,0 +1,36 @@
+# Stands in for Slack: prints what it gets.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: chat
+  namespace: security
+  labels:
+    app: chat
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: chat
+      image: python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
+      command:
+        - python3
+        - -uc
+        - |
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          class Chat(BaseHTTPRequestHandler):
+              def do_POST(self):
+                  print(self.rfile.read(int(self.headers["Content-Length"])).decode())
+                  self.send_response(200)
+                  self.end_headers()
+                  self.wfile.write(b"ok")
+          HTTPServer(("", 8080), Chat).serve_forever()
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat
+  namespace: security
+spec:
+  selector:
+    app: chat
+  ports:
+    - port: 8080

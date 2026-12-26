@@ -18,13 +18,11 @@ kubectl apply -f policies/namespaces/restricted-baseline.yaml
 helm upgrade --install workload-policies charts/workload-policies \
   --namespace security --values policies/workload-policies-values.yaml
 
-# Falco 9.2.2 (create ConfigMap from repo-managed custom rules first)
-kubectl -n security create configmap falco-mcp-runtime-rules \
-  --from-file=mcp-runtime-rules.yaml=falco-rules/mcp-runtime-rules.yaml \
-  --dry-run=client -o yaml | kubectl apply -f -
+# Falco 9.2.2 with the rules
 helm repo add falcosecurity https://falcosecurity.github.io/charts
 helm upgrade --install falco falcosecurity/falco --version 9.2.2 \
-  --namespace security --values falco-rules/values.yaml
+  --namespace security --values falco-rules/values.yaml \
+  --set-file 'customRules.rules\.yaml=falco-rules/rules.yaml'
 
 # gVisor RuntimeClass, sandboxed pod, NetworkPolicies (nodes need AL2023 installer)
 kubectl apply -f sandboxing/runtimeclass-gvisor.yaml
