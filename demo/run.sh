@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 OUR_IMAGE=ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app
 UNSIGNED="${OUR_IMAGE}:d817731bfefc8e0e1969ba5a9cd53bc7451accb8@sha256:837d4e68198b0d6cabc58c00841178a9db8a2084a8e32148133fbd2131ff2e1e"
-SIGNED="${OUR_IMAGE}:88a2ec75da0daf3c2e88a8b32239a7bcff86d179"
+SIGNED="${OUR_IMAGE}:4a70d8d596dae9d19e317330f6d230db1a9fd5fb"
 
 log="$(mktemp)"
 trap 'status=$?; if (( status != 0 )); then echo; echo "The demo failed. The last output:"; tail -20 "${log}"; fi' EXIT

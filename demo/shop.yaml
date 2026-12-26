@@ -117,4 +117,4 @@ spec:
     spec:
       containers:
         - name: app
-          image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:88a2ec75da0daf3c2e88a8b32239a7bcff86d179
+          image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:4a70d8d596dae9d19e317330f6d230db1a9fd5fb

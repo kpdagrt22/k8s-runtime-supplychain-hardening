@@ -1,8 +1,5 @@
-# Reference hardened Kubernetes manifest for the signed demo image.
-# CI validates this manifest with kubeconform and Checkov; it is not applied by
-# CI. The workflow publishes ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/
-# demo-app and signs the resulting digest; Kyverno ImageValidatingPolicy
-# mutates the tag to the verified digest at admission.
+# Runs the demo image with few rights. The tag is the commit that it was built from.
+# CI checks this file against the schemas and with Checkov, but does not apply it.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,8 +8,6 @@ metadata:
   labels:
     app.kubernetes.io/name: demo-app
     app.kubernetes.io/part-of: k8s-runtime-supplychain-hardening
-  annotations:
-    checkov.io/skip1: "CKV_K8S_43=Kyverno ImageValidatingPolicy mutates the signed demo image tag to an immutable digest at admission; the workflow publishes and signs the digest."
 spec:
   replicas: 1
   revisionHistoryLimit: 3
@@ -44,7 +39,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: demo-app
-          image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:1.0.0
+          image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:4a70d8d596dae9d19e317330f6d230db1a9fd5fb@sha256:cd8fbf039408eefae4fd7b12a622db2497638cde1467684443c7f15f77dba07b
           imagePullPolicy: Always
           securityContext:
             runAsNonRoot: true
