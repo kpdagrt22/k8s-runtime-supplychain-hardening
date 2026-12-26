@@ -13,7 +13,7 @@ Security policies are risky in a cluster that is already in use: what breaks a r
 | Only start images from registries you know, signed by your own build | [Policies as a Helm chart](charts/workload-policies/README.md). They only report until you say "block". |
 | Know what would stop working | [One command that lists it](docs/from-reporting-to-blocking.md) |
 | Run code that you do not trust, such as an AI agent | [A gVisor sandbox with network rules](sandboxing/README.md) |
-| Notice a break-in | [Falco rules](falco-rules/README.md) for a shell, a read of a secret and a call to the metadata service of the cloud |
+| Notice a break-in | [Falco rules](falco-rules/README.md) for a shell, a read of a secret and a call to the metadata service of the cloud, sent to Slack or your SIEM |
 | Build images that pass these checks | [A GitHub workflow](supply-chain/README.md) with a list of contents (SBOM), a scan and a signature |
 | Give an auditor evidence | [CIS benchmark, regular scans and a report template](benchmarks/README.md) |
 
@@ -103,7 +103,7 @@ A policy looks at a pod when it starts. The sandbox limits what the pod can do a
 | --- | --- |
 | [`tests/cluster/run.sh`](tests/cluster/run.sh), in a real cluster (k3s 1.36) | Old workloads survive the switch to blocking, and the list of what would break is right. Attacks are refused or raise an alert. The sandbox cannot reach the metadata service or the Kubernetes API. If Kyverno crashes, other namespaces do not notice. |
 | [`scripts/test-policies.sh`](scripts/test-policies.sh), without a cluster | Each rule accepts and refuses the right pods, and the chart refuses wrong settings |
-| [`falco-rules/tests/detect.sh`](falco-rules/tests/detect.sh), on a real kernel | The rules raise the alerts they promise, and none for a harmless connection |
+| [`falco-rules/tests/detect.sh`](falco-rules/tests/detect.sh), on a real kernel | The rules raise the alerts they promise, and none for what you listed as normal |
 | [`tests/readme.sh`](tests/readme.sh) | Every command on this page works |
 
 **Not tested:** EKS, including the script that installs gVisor on its nodes (CI runs it on Ubuntu). The CIS benchmark job. Clusters with more than one node.
@@ -113,7 +113,7 @@ A policy looks at a pod when it starts. The sandbox limits what the pod can do a
 - **If Kyverno does not answer, no new pods start** in the namespaces where the policies block. The guide has [the way out](docs/from-reporting-to-blocking.md#5-be-ready-for-a-crash-of-kyverno), and it is tested.
 - **An administrator can switch it off.** Whoever may change Kyverno, the policies or the labels of a namespace can get around the rules.
 - **A signature shows who built an image,** not that it has no vulnerabilities.
-- **The Falco rules watch one container,** the one with the name `gateway`. Rules for any workload are [planned](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/issues/17).
+- **The Falco rules find the usual first steps of an attacker,** not every one. [Their limits](falco-rules/README.md#limits) say what they miss.
 - **Falco sees little inside a sandbox.** gVisor handles most system calls itself, and Falco looks at those of the node.
 
 ## More

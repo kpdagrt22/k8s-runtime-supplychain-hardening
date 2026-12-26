@@ -88,7 +88,7 @@ Include signed image digest(s) verified (for example the live `main` supply-chai
 
 ## 6. Runtime Detection (Falco `0.45.2`, modern eBPF) and gVisor
 
-- Falco DaemonSet status: `<desired/ready>` in namespace `security`; `driver.kind: modern_ebpf`, `leastPrivileged: true`, `falcoctl` artifact pulls disabled in NAT-less lab; custom rules from `falco-rules/mcp-runtime-rules.yaml` validated in CI.
+- Falco DaemonSet status: `<desired/ready>` in namespace `security`; `driver.kind: modern_ebpf`, `leastPrivileged: true`, `falcoctl` artifact pulls disabled in NAT-less lab; custom rules from `falco-rules/rules.yaml` validated in CI.
 - gVisor RuntimeClass `gvisor`/handler `runsc`: `<node count>` nodes with `runsc` + `containerd-shim-runsc-v1` + `gvisor-bin/`; sandboxed MCP agent pod running (`dmesg | grep -i gvisor` evidence).
 
 | Rule | Alert count | Notable findings | Notes |

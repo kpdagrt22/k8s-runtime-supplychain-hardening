@@ -114,12 +114,14 @@ check "only the workload that was not on the list came back" \
 kubectl delete namespace legacy
 
 step "Install Falco and the rules"
-kubectl -n security create configmap falco-mcp-runtime-rules \
-  --from-file=mcp-runtime-rules.yaml=falco-rules/mcp-runtime-rules.yaml \
-  --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f tests/cluster/chat.yaml # receives the alerts in place of Slack
+kubectl -n security create secret generic falco-alerts \
+  --from-literal=SLACK_WEBHOOKURL=http://chat.security:8080/webhook
 helm repo add falcosecurity https://falcosecurity.github.io/charts >/dev/null
 helm upgrade --install falco falcosecurity/falco --version 9.2.2 \
   --namespace security --values falco-rules/values.yaml \
+  --values falco-rules/alerts-slack.yaml \
+  --set-file 'customRules.rules\.yaml=falco-rules/rules.yaml' \
   --wait --timeout 5m >/dev/null
 
 step "Install Trivy Operator"
@@ -140,8 +142,9 @@ step "Attack the admission policies"
 bash scripts/red-team-verify.sh --live && admission=0 || admission=1
 
 in_gateway() { kubectl -n apps exec gateway -- "$@"; }
+in_shop() { kubectl -n apps exec shop -- "$@"; }
 in_agent() { kubectl -n mcp-sandboxed exec agent -- "$@"; }
-connects() { # in_gateway or in_agent, address, port
+connects() { # in_gateway, in_shop or in_agent, address, port
   "$1" python3 -c '
 import socket, sys
 socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5)' "$2" "$3" 2>/dev/null
@@ -205,15 +208,22 @@ check "the agent cannot reach the metadata service" not connects in_agent 169.25
 check "the agent cannot reach the Kubernetes API" not connects in_agent "${api_ip}" 443
 check "another pod cannot reach the agent" not connects in_gateway "${agent_ip}" 8080
 
-step "Attack from inside the gateway"
-in_gateway sh -c 'cat /var/run/secrets/kubernetes.io/serviceaccount/token >/dev/null'
-in_gateway cat /run/secrets/kubernetes.io/serviceaccount/namespace >/dev/null
-ALERTS=(
-  "Falco reports the shell|Unexpected shell spawned in gateway container .*container=gateway .*command=sh -c"
-  "Falco reports the read of the service account token|Sensitive secret file read .*container=gateway file=/var/run/secrets/kubernetes.io/serviceaccount/token"
-  "Falco reports the same read through /run|Sensitive secret file read .*container=gateway file=/run/secrets/kubernetes.io/serviceaccount/namespace"
-  "Falco reports the connection to the metadata service|AWS IMDS .*container=gateway .*addr=169.254.169.254:80"
-)
+step "Attack from inside two workloads"
+ALERTS=()
+for attack in "gateway gateway" "shop web"; do
+  read -r pod container <<< "${attack}"
+  "in_${pod}" sh -c 'cat /var/run/secrets/kubernetes.io/serviceaccount/token >/dev/null'
+  "in_${pod}" cat /run/secrets/kubernetes.io/serviceaccount/namespace /proc/1/environ >/dev/null
+  connects "in_${pod}" 169.254.169.254 80 || true
+  who="namespace=apps pod=${pod} container=${container} .*"
+  ALERTS+=(
+    "Falco reports the shell in ${pod}|Shell in a container .${who}command=sh -c cat"
+    "Falco reports the read of the token in ${pod}|Read of a secret in a container .${who}file=/var/run/secrets/kubernetes.io/serviceaccount/token"
+    "Falco reports the same read through /run in ${pod}|Read of a secret in a container .${who}file=/run/secrets/kubernetes.io/serviceaccount/namespace"
+    "Falco reports the read of the environment in ${pod}|Read of a secret in a container .${who}file=/proc/1/environ"
+    "Falco reports the call to the metadata service from ${pod}|cloud metadata service .${who}addr=169.254.169.254:80"
+  )
+done
 falco_log="$(mktemp)"
 trap 'rm -f "${falco_log}"' EXIT
 for _ in $(seq 1 15); do
@@ -230,6 +240,8 @@ done
 for alert in "${ALERTS[@]}"; do
   check "${alert%%|*}" grep -Eq "${alert#*|}" "${falco_log}"
 done
+chat_has() { kubectl -n security logs chat | grep -E "Shell in a container .*pod=shop"; }
+check "the alert arrives in the chat" within_a_minute chat_has
 
 step "Crash Kyverno"
 kubectl cordon --selector kubernetes.io/os=linux # so that it cannot start again

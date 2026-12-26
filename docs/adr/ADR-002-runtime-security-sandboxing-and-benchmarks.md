@@ -83,6 +83,10 @@ use supported instance types.
 
 ### 2. Falco modern-eBPF values and custom MCP runtime rules
 
+> **Changed on 2026-12-26:** the rules watch any workload in the namespaces you
+> name, not only the gateway, and are in `falco-rules/rules.yaml`. The Falco chart
+> creates the ConfigMap `falco-rules`.
+
 - Chart `falcosecurity/falco` `9.2.2` (`appVersion 0.45.2`, repo
   `https://falcosecurity.github.io/charts`), container
   `falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e`.

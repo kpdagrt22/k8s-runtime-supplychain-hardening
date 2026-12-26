@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts Falco with the repository rules on the kernel of this machine, does
-# what the rules must catch in a throwaway container, and checks the alerts.
-# Needs Docker and a kernel with eBPF. Nothing leaves the test container: it has
-# no network, and it plays the metadata service itself.
+# what the rules must catch in throwaway containers, and checks the alerts.
+# Needs Docker and a kernel with eBPF. Nothing leaves the test containers: they
+# have no network, and play the metadata service themselves.
 set -euo pipefail
 
 # Git Bash on Windows: keep container paths as they are, use a Windows host path.
@@ -10,23 +10,25 @@ export MSYS_NO_PATHCONV=1
 RULES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && { pwd -W 2>/dev/null || pwd; })"
 FALCO_IMAGE="${FALCO_IMAGE:-falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e}"
 APP_IMAGE="python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc"
-FALCO="falco-rule-test"
-APP="gateway" # the rules match this container name
+FALCO="falco-test"
+WATCHED="falco-test-shop"
+QUIET="falco-test-quiet" # watched, but all of this is normal for it
+OTHER="falco-test-other" # not watched
 
-for name in "${FALCO}" "${APP}"; do
+for name in "${FALCO}" "${WATCHED}" "${QUIET}" "${OTHER}"; do
   if docker container inspect "${name}" >/dev/null 2>&1; then
     echo "error: a container named ${name} already exists" >&2
     exit 1
   fi
 done
-trap 'docker rm -f "${FALCO}" "${APP}" >/dev/null 2>&1 || true' EXIT
+trap 'docker rm -f "${FALCO}" "${WATCHED}" "${QUIET}" "${OTHER}" >/dev/null 2>&1 || true' EXIT
 
 docker run -d --name "${FALCO}" --privileged \
   -v /var/run/docker.sock:/host/var/run/docker.sock:ro \
   -v /proc:/host/proc:ro \
   -v /etc:/host/etc:ro \
   -v "${RULES_DIR}:/rules:ro" \
-  "${FALCO_IMAGE}" falco -r /rules/mcp-runtime-rules.yaml \
+  "${FALCO_IMAGE}" falco -r /rules/rules.yaml -r /rules/tests/settings.yaml \
   -o engine.kind=modern_ebpf >/dev/null
 
 for _ in $(seq 1 30); do
@@ -37,12 +39,16 @@ for _ in $(seq 1 30); do
 done
 sleep 3
 
-docker run -d --name "${APP}" --network none --cap-add NET_ADMIN \
-  "${APP_IMAGE}" sleep 120 >/dev/null
-sleep 3 # Falco looks up the container name in the background
+# The first process is a shell, as in many images. That is no alert.
+for name in "${WATCHED}" "${QUIET}" "${OTHER}"; do
+  docker run -d --name "${name}" --network none --cap-add NET_ADMIN \
+    "${APP_IMAGE}" sh -c 'sleep 120; echo done' >/dev/null
+done
+sleep 3 # Falco looks up the container names in the background
 
-docker exec "${APP}" sh -c 'cat /etc/shadow >/dev/null'
-docker exec -i "${APP}" python3 - <<'PY'
+for name in "${QUIET}" "${OTHER}" "${WATCHED}"; do
+  docker exec "${name}" sh -c 'cat /etc/shadow /proc/1/environ >/dev/null'
+  docker exec -i "${name}" python3 - <<'PY'
 import socket, subprocess
 
 def connect(address):
@@ -60,42 +66,56 @@ connect(("169.254.169.254", 80))      # refused
 server = socket.create_server(("169.254.169.254", 80))
 connect(("169.254.169.254", 80))      # succeeds
 PY
+done
 
 # name|pattern in the alert
 CHECKS=(
-  "shell in the gateway container|Unexpected shell spawned in gateway container .*command=sh -c"
-  "read of /etc/shadow|Sensitive secret file read by gateway container .*file=/etc/shadow"
-  "metadata service, no route|AWS IMDS .*addr=169.254.169.254:80 result=ENETUNREACH"
-  "metadata service, refused|AWS IMDS .*addr=169.254.169.254:80 result=ECONNREFUSED"
-  "metadata service, connected|AWS IMDS .*addr=169.254.169.254:80 result=SUCCESS"
+  "a shell|Shell in a container .*container=${WATCHED} .*command=sh -c cat"
+  "a read of /etc/shadow|Read of a secret .*container=${WATCHED} .*file=/etc/shadow"
+  "a read of the environment of a process|Read of a secret .*container=${WATCHED} .*file=/proc/1/environ"
+  "the metadata service, no route|metadata service .*container=${WATCHED} .*addr=169.254.169.254:80 result=ENETUNREACH"
+  "the metadata service, refused|metadata service .*container=${WATCHED} .*addr=169.254.169.254:80 result=ECONNREFUSED"
+  "the metadata service, connected|metadata service .*container=${WATCHED} .*addr=169.254.169.254:80 result=SUCCESS"
+  "the metadata service from a container that is not watched|metadata service .*container=${OTHER} "
 )
-failed=0
+# Must not be in any alert.
+QUIET_CHECKS=(
+  "the first process of a container|command=sh -c sleep"
+  "another address|metadata service .*addr=127"
+  "a container that is an exception|container=${QUIET} "
+  "a shell in a container that is not watched|Shell in a container .*container=${OTHER} "
+  "a secret in a container that is not watched|Read of a secret .*container=${OTHER} "
+)
 for _ in $(seq 1 10); do
   sleep 1
   alerts="$(docker logs "${FALCO}" 2>/dev/null)"
-  failed=0
+  missing=0
   for check in "${CHECKS[@]}"; do
-    grep -Eq "${check#*|}" <<< "${alerts}" || failed=$((failed + 1))
+    grep -Eq "${check#*|}" <<< "${alerts}" || missing=1
   done
-  if (( failed == 0 )); then
+  if (( missing == 0 )); then
     break
   fi
 done
 
 echo
+failed=0
 for check in "${CHECKS[@]}"; do
   if grep -Eq "${check#*|}" <<< "${alerts}"; then
-    echo "PASS  ${check%%|*}"
+    echo "PASS  alert for ${check%%|*}"
   else
-    echo "FAIL  ${check%%|*}"
+    echo "FAIL  alert for ${check%%|*}"
+    failed=1
   fi
 done
-if grep "AWS IMDS" <<< "${alerts}" | grep -qv "169.254.169.254"; then
-  echo "FAIL  alert for an address that is not the metadata service"
-  failed=$((failed + 1))
-else
-  echo "PASS  no alert for another address"
-fi
+for check in "${QUIET_CHECKS[@]}"; do
+  if grep -Eq "${check#*|}" <<< "${alerts}"; then
+    echo "FAIL  no alert for ${check%%|*}"
+    failed=1
+  else
+    echo "PASS  no alert for ${check%%|*}"
+  fi
+done
 
 if (( failed > 0 )); then
   echo
