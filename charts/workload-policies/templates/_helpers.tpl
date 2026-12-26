@@ -190,3 +190,12 @@ starts. Arguments: mode. */}}
   message: The digest of the image is missing
 {{- end }}
 {{- end }}
+
+{{/* The end of an exception, as a time. A day counts until midnight (UTC). */}}
+{{- define "workload-policies.until" -}}
+{{- $until := .until }}
+{{- if not (contains "T" $until) }}
+{{- $until = printf "%sT23:59:59Z" $until }}
+{{- end }}
+{{- (mustToDate "2006-01-02T15:04:05Z" $until).UTC.Format "2006-01-02T15:04:05Z" }}
+{{- end }}

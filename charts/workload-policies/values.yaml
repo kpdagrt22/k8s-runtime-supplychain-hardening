@@ -24,6 +24,21 @@ namespaceSelector: {}
 # example to block in production and only report everywhere else.
 nameSuffix: ""
 
+# Workloads that may break one policy until a certain day. Kyverno must be installed
+# with features.policyExceptions.enabled=true, and features.policyExceptions.namespace
+# set to the namespace of this chart. Example:
+#
+#   - name: log-agent
+#     policy: disallow-hostpath
+#     namespace: shop
+#     # Deployment, StatefulSet, DaemonSet, Job, CronJob or Pod
+#     workload: DaemonSet/log-agent
+#     reason: Reads the logs of the node. The new version will use the API.
+#     owner: platform-team
+#     # The last day, or an exact time such as "2027-03-31T18:00:00Z"
+#     until: "2027-03-31"
+exceptions: []
+
 policies:
   # Every image needs a fixed tag or a digest.
   disallowLatestTag:

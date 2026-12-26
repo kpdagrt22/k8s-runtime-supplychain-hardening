@@ -10,7 +10,7 @@ Security policies are risky in a cluster that is already in use: what breaks a r
 
 | You want to | What you get |
 | --- | --- |
-| Only start images from registries you know, built from your own source code and signed | [Policies as a Helm chart](charts/workload-policies/README.md). They only report until you say "block". |
+| Only start images from registries you know, built from your own source code and signed | [Policies as a Helm chart](charts/workload-policies/README.md). They only report until you say "block", and know exceptions with an end date. |
 | Know what would stop working | [One command that lists it](docs/from-reporting-to-blocking.md) |
 | Run code that you do not trust, such as an AI agent | [A gVisor sandbox with network rules](sandboxing/README.md) |
 | Notice a break-in | [Falco rules](falco-rules/README.md) for a shell, a read of a secret and a call to the metadata service of the cloud, sent to Slack or your SIEM |

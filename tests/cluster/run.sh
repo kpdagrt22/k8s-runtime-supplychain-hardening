@@ -125,6 +125,39 @@ kubectl -n legacy rollout status deployment/good --timeout=2m
 sleep 20 # time for the others to come back, which they must not
 check "only the workload that was not on the list came back" \
   test "$(kubectl -n legacy get pods -o jsonpath='{.items[*].metadata.labels.app}')" = good
+
+step "Make exceptions that run out"
+end=$(($(date +%s) + 75))
+helm upgrade workload-policies charts/workload-policies \
+  --namespace security --values policies/workload-policies-values.yaml \
+  --values tests/cluster/values.yaml --values tests/cluster/exceptions.yaml \
+  --set 'namespaces={apps,mcp-sandboxed,legacy}' \
+  --set "exceptions[1].until=$(date -u -d "@${end}" +%FT%TZ)" | grep '^Exception'
+restart() { kubectl -n legacy rollout restart "$1" && kubectl -n legacy rollout status "$1" --timeout=1m; }
+check "a workload with an exception starts again" within_a_minute restart daemonset/node-files
+check "another one too" within_a_minute restart deployment/other-registry
+# Asks the cluster to change the image, without changing it.
+change() { kubectl -n legacy set image "$1" app="$2" --dry-run=server; }
+check "one without an exception cannot get another bad image" refused disallow-latest-tag \
+  change deployment/latest registry.k8s.io/pause
+check "one with an exception can" change deployment/other-registry mirror.gcr.io/library/busybox:1.36
+check "an exception is only for its workload" refused allowed-registries \
+  starts legacy mirror.gcr.io/library/busybox:1.37
+bash scripts/what-would-break.sh --namespace legacy || true
+exceptions() {
+  bash scripts/what-would-break.sh --json 2>/dev/null | jq -r '.exceptions[] | "\(.workload) \(.policy) \(.owner)"'
+}
+check "the list shows both exceptions" test "$(exceptions | sort | paste -sd,)" = \
+  "DaemonSet/node-files disallow-hostpath storage,Deployment/other-registry allowed-registries catalog"
+# Kyverno looks once a minute for exceptions that have ended.
+sleep $((end + 30 - $(date +%s)))
+check "after its end, an exception does not work any more" within_a_minute \
+  refused allowed-registries change deployment/other-registry mirror.gcr.io/library/busybox:1.36
+kubectl -n legacy delete pod --selector app=other-registry --grace-period=1
+sleep 10
+check "and the pods of that workload do not come back" \
+  test -z "$(kubectl -n legacy get pods --selector app=other-registry --output name)"
+check "the other one still does" restart daemonset/node-files
 kubectl delete namespace legacy
 
 step "Install Falco and the rules"

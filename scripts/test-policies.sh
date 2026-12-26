@@ -91,6 +91,12 @@ check "a shared workflow without its own refs" refuses "needs workflowRefs" \
   --values policies/tests/origin-values.yaml \
   --set 'policies.verifyOrigin.images[0].workflow=acme/build/.github/workflows/build.yml'
 
+exception=(--values tests/cluster/exceptions.yaml --set)
+check "an exception without an owner" refuses "owner" "${exception[@]}" 'exceptions[0].owner=null'
+check "an exception without an end" refuses "until" "${exception[@]}" 'exceptions[0].until=null'
+check "an exception that ends on a wrong day" refuses "until" "${exception[@]}" 'exceptions[0].until=2027-02-30'
+check "an exception for a policy that does not exist" refuses "policy" "${exception[@]}" 'exceptions[0].policy=disallow-hostpaths'
+
 for name in 'ghcr.io/acme/*' ghcr.io/acme/ acme/app nginx https://ghcr.io/acme; do
   check "the registry ${name}" refuses "registries" \
     --set "policies.allowedRegistries.registries={${name}}"
@@ -159,6 +165,15 @@ for name in policies sandboxing; do
   cat "${RENDERED}/${name}.txt"
   check "${name}/tests" test "${status}" = 0
 done
+
+echo "==> Exceptions"
+excepted() { # helm arguments...; prints the exceptions
+  helm template x "${CHART}" --values tests/cluster/exceptions.yaml "$@" |
+    awk '/^kind: PolicyException/ { found = 1 } found && /^  name: / { print $2; found = 0 }' | paste -sd ' '
+}
+check "both are installed" is "$(excepted)" "node-files other-registry"
+check "one that has ended is not" is "$(excepted --set 'exceptions[0].until=2020-12-31')" "other-registry"
+check "the last day still counts" is "$(excepted --set "exceptions[0].until=$(date -u +%F)")" "node-files other-registry"
 
 if (( failed > 0 )); then
   echo "==> The output about the origin of an image"

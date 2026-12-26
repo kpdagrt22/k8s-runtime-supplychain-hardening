@@ -129,7 +129,7 @@ done
 
 echo "==> Helm lint: charts/workload-policies"
 helm lint --strict "${REPO_ROOT}/charts/workload-policies"
-for name in policies/workload-policies-values.yaml tests/cluster/other-team-values.yaml; do
+for name in policies/workload-policies-values.yaml tests/cluster/other-team-values.yaml tests/cluster/exceptions.yaml; do
   echo "==> kubeconform: charts/workload-policies with ${name}"
   rendered_file="${RENDERED_DIR}/workload-policies.yaml"
   helm template workload-policies "${REPO_ROOT}/charts/workload-policies" \

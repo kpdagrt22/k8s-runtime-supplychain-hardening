@@ -42,6 +42,14 @@
 crds:
   install: true
 
+# Exceptions for single workloads, see `exceptions` in charts/workload-policies. Only
+# in this namespace: otherwise everybody who may create one in their own namespace
+# could switch off the policies.
+features:
+  policyExceptions:
+    enabled: true
+    namespace: security
+
 # Keep Kyverno's own namespace and the node-level security tooling namespace
 # outside the admission webhook so Kyverno cannot deadlock its own rollout.
 config:

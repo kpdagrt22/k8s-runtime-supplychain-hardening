@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shows which workloads in the cluster would not start again if the policies of
-# charts/workload-policies blocked. Only reads. Needs kubectl and jq.
+# charts/workload-policies blocked, and which ones have an exception and until when.
+# Only reads. Needs kubectl and jq.
 #
 # Exit code: 0 nothing would break, 1 something would break, 2 cannot tell yet.
 set -euo pipefail
@@ -66,6 +67,7 @@ if [[ -n "${namespace}" ]]; then
 fi
 get policies validatingpolicies.policies.kyverno.io,imagevalidatingpolicies.policies.kyverno.io \
   --selector app.kubernetes.io/name=workload-policies --show-managed-fields
+get exceptions policyexceptions.policies.kyverno.io --all-namespaces
 get namespaces namespaces
 get reports policyreports.wgpolicyk8s.io "${scope[@]}"
 get pods pods "${scope[@]}"
@@ -74,6 +76,7 @@ get controllers deployments.apps,statefulsets.apps,daemonsets.apps,replicasets.a
 
 jq -n --arg ownerLabel "${owner_label}" --arg namespace "${namespace}" \
   --slurpfile policies "${work}/policies.json" --slurpfile namespaces "${work}/namespaces.json" \
+  --slurpfile exceptions "${work}/exceptions.json" \
   --slurpfile reports "${work}/reports.json" --slurpfile pods "${work}/pods.json" \
   --slurpfile controllers "${work}/controllers.json" '
   def key: "\(.kind)/\(.namespace)/\(.name)";
@@ -148,6 +151,22 @@ jq -n --arg ownerLabel "${owner_label}" --arg namespace "${namespace}" \
         } + if $ownerLabel == "" then {} else {owner: (
           [$group[].object.labels[$ownerLabel], $labels[.namespace][$ownerLabel]]
           | map(select(.)) | first // "-")} end)),
+    # Also those that somebody made without the chart. They have no workload.
+    exceptions: ($exceptions[0].items
+      | map(. as $exception | (.spec.expiresAt // null) as $until | (.spec.properties // {}) as $properties
+        | ($properties.workload // "" | index("/")) as $slash | .spec.policyRefs[]? | {
+          policy: .name,
+          namespace: (if $slash then $properties.workload[:$slash] else null end),
+          workload: (if $slash then $properties.workload[$slash + 1:]
+            else "PolicyException \($exception.metadata.namespace)/\($exception.metadata.name)" end),
+          until: $until,
+          daysLeft: (if $until then ($until | fromdate) - now | . / 86400 | floor else null end),
+          owner: ($properties.owner // null),
+          reason: ($properties.reason // null)
+        })
+      | map(select(.policy as $policy | any($policies[]; .name == $policy)))
+      | map(select($namespace == "" or .namespace == null or .namespace == $namespace))
+      | sort_by([.until == null, .until])),
     notChecked: ($toCheck | map(select(.found | not)
       | {namespace: .object.namespace, object: "\(.object.kind)/\(.object.name)", policy})),
     nobodyLooks: ($namespace != "" and
@@ -164,21 +183,36 @@ if is '.nobodyLooks'; then
   exit 2
 fi
 
+table() { # pads all columns but the last; not every system has `column`
+  awk -F '\t' '
+    { for (i = 1; i < NF; i++) if (length($i) > width[i]) width[i] = length($i); line[NR] = $0 }
+    END { for (n = 1; n <= NR; n++) { count = split(line[n], cell, "\t")
+      for (i = 1; i < count; i++) printf "%-" width[i] + 2 "s", cell[i]; print cell[count] } }'
+}
+
 if [[ "${format}" == json ]]; then
   jq 'del(.nobodyLooks)' "${work}/result.json"
 else
-  jq -r '
-    (.wouldBreak[0] // {} | has("owner")) as $owner |
-    (["NAMESPACE", "WORKLOAD", "PODS"] + (if $owner then ["OWNER"] else [] end) + ["POLICY", "WHY"]),
-    (.wouldBreak[] | [.namespace, .workload, (.pods | tostring)]
-      + (if $owner then [.owner] else [] end) + [.policy, .message])
-    | @tsv' "${work}/result.json" > "${work}/table"
   if ! is '.wouldBreak == []'; then
-    # Pad all columns but the last. Not every system has `column`.
-    awk -F '\t' '
-      { for (i = 1; i < NF; i++) if (length($i) > width[i]) width[i] = length($i); line[NR] = $0 }
-      END { for (n = 1; n <= NR; n++) { count = split(line[n], cell, "\t")
-        for (i = 1; i < count; i++) printf "%-" width[i] + 2 "s", cell[i]; print cell[count] } }' "${work}/table"
+    jq -r '
+      (.wouldBreak[0] // {} | has("owner")) as $owner |
+      (["NAMESPACE", "WORKLOAD", "PODS"] + (if $owner then ["OWNER"] else [] end) + ["POLICY", "WHY"]),
+      (.wouldBreak[] | [.namespace, .workload, (.pods | tostring)]
+        + (if $owner then [.owner] else [] end) + [.policy, .message])
+      | @tsv' "${work}/result.json" | table
+    echo
+  fi
+  if ! is '.exceptions == []'; then
+    echo "Exceptions:"
+    jq -r '
+      ["NAMESPACE", "WORKLOAD", "POLICY", "UNTIL", "OWNER", "REASON"],
+      (.exceptions[] | [.namespace // "?", .workload, .policy,
+        (if .until == null then "no end"
+         elif .daysLeft < 0 then "\(.until[:10]) (ended)"
+         elif .daysLeft == 0 then "\(.until[:10]) (today)"
+         else "\(.until[:10]) (\(.daysLeft) days)" end),
+        .owner // "?", .reason // "?"])
+      | @tsv' "${work}/result.json" | table
     echo
   fi
   jq -r '

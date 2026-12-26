@@ -156,6 +156,39 @@ refused when its pods start, and `kubectl describe replicaset` shows the reason.
 Otherwise Kyverno would write the digest into the Deployment, and Argo CD or Flux
 would see a difference to Git that never goes away.
 
+**Exceptions with an end date.** One workload may break one policy, until a day that
+you set:
+
+```yaml
+exceptions:
+  - name: log-agent
+    policy: disallow-hostpath
+    namespace: shop
+    workload: DaemonSet/log-agent
+    reason: Reads the logs of the node. The new version will use the API.
+    owner: platform-team
+    until: "2027-03-31"
+```
+
+Reason, owner and end date are required. After that day, what runs keeps running, but
+it does not start again. [`what-would-break.sh`](../../scripts/what-would-break.sh)
+lists all exceptions, and how many days they have left.
+
+- Kyverno has to allow exceptions, and only in the namespace of this chart. Otherwise
+  everybody who may create one in their own namespace could switch off the policies:
+
+  ```bash
+  helm upgrade kyverno kyverno/kyverno --version 3.10.0 --namespace kyverno --reuse-values \
+    --set features.policyExceptions.enabled=true \
+    --set features.policyExceptions.namespace=kyverno
+  ```
+
+- An exception also covers a pod that only claims to belong to the workload. Whoever
+  may create pods in that namespace can do that.
+- Kyverno 1.20.0 [applies an exception after its end](https://github.com/kyverno/kyverno/issues/18150)
+  until something changes. So the chart also tells Kyverno to delete it at that time.
+  That can take a minute.
+
 **Different rules in one cluster.** Install the chart twice, with another release
 name, other namespaces and a `nameSuffix`. For example, block in production and
 report everywhere else.
