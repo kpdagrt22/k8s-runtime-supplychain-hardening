@@ -1,6 +1,6 @@
 # Settings for detect.sh. Docker has no namespaces, so watch containers by name.
 - macro: watched_container
-  condition: container.name in (falco-test-shop, falco-test-quiet)
+  condition: container.name in (falco-test-shop, falco-test-debug, falco-test-quiet)
   override:
     condition: replace
 - list: containers_that_start_shells

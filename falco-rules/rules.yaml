@@ -26,7 +26,8 @@
 - list: metadata_service_addresses
   items: ["169.254.169.254"]
 
-# Not the first process of a container: many images start with a shell script.
+# Many images start with a shell script, so the first process of a container only
+# counts if it has a terminal. That is the case after `kubectl debug -it`.
 - rule: Shell in a container
   desc: >-
     Somebody started a shell in a running container. Applications rarely do that,
@@ -35,7 +36,7 @@
     evt.type in (execve, execveat) and
     watched_container and
     proc.name in (shells) and
-    proc.vpid != 1 and
+    (proc.vpid != 1 or proc.tty != 0) and
     not container.name in (containers_that_start_shells)
   output: >-
     Shell in a container (namespace=%k8s.ns.name pod=%k8s.pod.name

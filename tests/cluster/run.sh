@@ -215,7 +215,12 @@ check "the agent cannot reach the Kubernetes API" not connects in_agent "${api_i
 check "another pod cannot reach the agent" not connects in_gateway "${agent_ip}" 8080
 
 step "Attack from inside two workloads"
-ALERTS=()
+# An attacker with access to the cluster adds a container with a shell to a pod.
+kubectl -n apps debug gateway --container=debugger --profile=restricted --stdin --tty \
+  --image="$(kubectl -n apps get pod gateway -o jsonpath='{.spec.containers[0].image}')" -- sh </dev/null || true
+ALERTS=(
+  "Falco reports the shell in a debug container|Shell in a container .namespace=apps pod=gateway container=debugger .*command=sh"
+)
 for attack in "gateway gateway" "shop web"; do
   read -r pod container <<< "${attack}"
   "in_${pod}" sh -c 'cat /var/run/secrets/kubernetes.io/serviceaccount/token >/dev/null'
