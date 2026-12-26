@@ -266,9 +266,9 @@ Trivy Operator `0.39.0` (Trivy `0.77.0`) produces `eks-cis-1.4` and PSS
 compliance reports; a report template captures findings, inherited AWS-managed
 controls, remediation owners, and sign-off. `scripts/red-team-verify.sh`
 re-proves everything in CI offline: Kyverno `apply` fixtures prove rejection of
-unsigned images, privileged pods, `:latest`, and hostPath, plus acceptance of
-a signed image and a compliant hardened pod; Kyverno unit tests (`48` policy + `3` sandboxing
-assertions) pass; pinned Falco validates the custom rules (`Ok`) and rejects an
+unsigned images, images from other registries, privileged pods, `:latest`, and
+hostPath, plus acceptance of a signed image and a compliant hardened pod; Kyverno
+unit tests (`75` policy + `5` sandboxing assertions) pass; pinned Falco validates the custom rules (`Ok`) and rejects an
 invalid fixture. Its `--live` mode uses `kubectl apply --dry-run=server` and
 read-only checks against the deployed cluster, leaving zero test objects
 behind.
@@ -279,12 +279,12 @@ behind.
   (57 valid, 22 CRD envelopes skipped), Falco 3 valid, Trivy Operator 32
   rendered (20 valid, 12 CRD envelopes skipped), raw manifests 28 resources
   in 12 files valid — 0 invalid/errors.
-- `scripts/test-policies.sh`: 75 checks passed.
+- `scripts/test-policies.sh`: 99 checks passed.
 - Trivy config CRITICAL gate: 15 targets, 0 misconfigurations.
 - Checkov Kubernetes: 254 passed, 0 failed, 12 skipped (11 documented inline
   exceptions for the node-level kube-bench Job, 1 documented demo image-tag
   skip).
-- Red-team harness offline: 10 checks passed, 0 failed in CI.
+- Red-team harness offline: 13 checks passed, 0 failed in CI.
 - Post-merge `main` supply-chain run performed live GHCR push, SBOM upload,
   Trivy scans, keyless Cosign signing, and Rekor verification successfully.
 

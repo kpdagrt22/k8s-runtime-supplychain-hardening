@@ -70,11 +70,12 @@ kubectl apply -f policies/namespaces/restricted-baseline.yaml
 # The same settings as later, but for one more namespace and without blocking.
 helm upgrade --install workload-policies charts/workload-policies \
   --namespace security --values policies/workload-policies-values.yaml \
+  --values tests/cluster/values.yaml \
   --set 'namespaces={apps,mcp-sandboxed,legacy}' --set mode=report
 policies_ready
 
 step "See what would break"
-check "nothing is refused yet" starts legacy nginx
+check "nothing is refused yet" starts legacy mirror.gcr.io/library/busybox
 for _ in $(seq 1 30); do
   status=0
   bash scripts/what-would-break.sh --owner-label team > /tmp/would-break.txt 2>&1 || status=$?
@@ -91,9 +92,12 @@ check "the list has each of them, and nothing else" diff tests/cluster/would-bre
 step "Block, and restart everything"
 helm upgrade workload-policies charts/workload-policies \
   --namespace security --values policies/workload-policies-values.yaml \
+  --values tests/cluster/values.yaml \
   --set 'namespaces={apps,mcp-sandboxed,legacy}' >/dev/null
 check "a pod that breaks a rule is refused" \
-  within_a_minute refused disallow-latest-tag starts legacy nginx
+  within_a_minute refused disallow-latest-tag starts legacy registry.k8s.io/pause
+check "a pod with an image from another registry is refused" \
+  within_a_minute refused allowed-registries starts legacy mirror.gcr.io/library/busybox:1.37
 check "a pod without a signature is refused" \
   within_a_minute refused verify-signatures-demo-app starts legacy \
   "$(sed -n 's/^ *image: \(ghcr.*\)/\1/p' tests/cluster/legacy.yaml)"

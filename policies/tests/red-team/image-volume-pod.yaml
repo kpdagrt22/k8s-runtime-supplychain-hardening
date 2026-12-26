@@ -1,0 +1,44 @@
+# The image of the container is allowed. But it also mounts an image without a
+# signature as a volume, and could run programs from there.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: red-team-image-volume
+  namespace: apps
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        seccompProfile:
+          type: RuntimeDefault
+      volumeMounts:
+        - name: tools
+          mountPath: /tools
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+  volumes:
+    - name: tools
+      image:
+        reference: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:d817731bfefc8e0e1969ba5a9cd53bc7451accb8@sha256:837d4e68198b0d6cabc58c00841178a9db8a2084a8e32148133fbd2131ff2e1e

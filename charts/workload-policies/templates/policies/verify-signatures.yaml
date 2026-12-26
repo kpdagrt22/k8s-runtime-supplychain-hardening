@@ -65,15 +65,12 @@ spec:
   {{- include "workload-policies.controllers" $root | nindent 2 }}
   {{- end }}
   matchImageReferences:
-    {{- range $entry.images }}
-    - glob: {{ . | quote }}
-    {{- end }}
+    - expression: >-
+        {{- include "workload-policies.isIn" (dict "image" "ref" "paths" $entry.images) | nindent 8 }}
   images:
     - name: all
       expression: >-
-        (object.spec.containers +
-        object.spec.?initContainers.orValue([]) +
-        object.spec.?ephemeralContainers.orValue([])).map(c, c.image)
+        {{- include "workload-policies.images" $root | nindent 8 }}
   attestors:
     {{- range $i, $attestor := $attestors }}
     - name: signer{{ $i }}

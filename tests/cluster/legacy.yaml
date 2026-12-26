@@ -100,6 +100,26 @@ spec:
         - name: app
           image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:d817731bfefc8e0e1969ba5a9cd53bc7451accb8
 ---
+# allowed-registries: a copy of an image of Docker Hub
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: other-registry
+  namespace: legacy
+spec:
+  selector:
+    matchLabels:
+      app: other-registry
+  template:
+    metadata:
+      labels:
+        app: other-registry
+    spec:
+      containers:
+        - name: app
+          image: mirror.gcr.io/library/busybox:1.37
+          command: ["sleep", "infinity"]
+---
 # Nothing
 apiVersion: apps/v1
 kind: Deployment

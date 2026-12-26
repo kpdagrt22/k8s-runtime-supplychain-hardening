@@ -34,3 +34,9 @@ results:
     resources:
       - mcp-agent-sandboxed
     result: pass
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: allowed-registries
+    resources:
+      - mcp-agent-sandboxed
+    result: pass

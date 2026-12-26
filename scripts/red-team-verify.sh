@@ -146,7 +146,7 @@ run_kyverno_apply_case() {
       record "${check_name}" "FAIL" "expected ${expected_policy} to reject ${fixture} (rc=${rc})"
     fi
   else
-    if (( rc == 0 )) && grep -q 'pass: 4, fail: 0, warn: 0, error: 0' <<< "${output}"; then
+    if (( rc == 0 )) && grep -q 'pass: 5, fail: 0, warn: 0, error: 0' <<< "${output}"; then
       record "${check_name}" "PASS" "all policies accepted ${fixture}"
     else
       record "${check_name}" "FAIL" "expected all policies to accept ${fixture} (rc=${rc})"
@@ -215,6 +215,10 @@ run_offline_checks() {
 
   run_kyverno_apply_case "red-team: unsigned image rejected" \
     "unsigned-image-pod.yaml" "verify-signatures-demo-app" "deny" "no signatures found"
+  run_kyverno_apply_case "red-team: unsigned image in a volume rejected" \
+    "image-volume-pod.yaml" "verify-signatures-demo-app" "deny" "no signatures found"
+  run_kyverno_apply_case "red-team: image from another registry rejected" \
+    "other-registry-pod.yaml" "allowed-registries" "deny"
   run_kyverno_apply_case "red-team: signed image accepted" \
     "signed-image-pod.yaml" "all" "allow"
   run_kyverno_apply_case "red-team: privileged pod rejected" \
@@ -325,12 +329,12 @@ run_live_checks() {
 
   local out="" rc=0
   set +e
-  out="$(kubectl get validatingpolicies.policies.kyverno.io disallow-latest-tag disallow-privileged disallow-hostpath --no-headers 2>&1 \
+  out="$(kubectl get validatingpolicies.policies.kyverno.io allowed-registries disallow-latest-tag disallow-privileged disallow-hostpath --no-headers 2>&1 \
     && kubectl get imagevalidatingpolicies.policies.kyverno.io verify-signatures-demo-app --no-headers 2>&1)"
   rc=$?
   set -e
   if (( rc == 0 )); then
-    record "live: Kyverno policies present" "PASS" "3 ValidatingPolicy + 1 ImageValidatingPolicy"
+    record "live: Kyverno policies present" "PASS" "4 ValidatingPolicy + 1 ImageValidatingPolicy"
   else
     record "live: Kyverno policies present" "FAIL" "missing Kyverno policy objects"
   fi
@@ -374,6 +378,9 @@ run_live_checks() {
   local unsigned="${by_kyverno} verify-signatures-demo-app failed: .*no signatures found"
   local latest="${by_kyverno} disallow-latest-tag failed"
   run_live_kyverno_dry_run "live: unsigned image denied" "unsigned-image-pod.yaml" "deny" "${unsigned}"
+  run_live_kyverno_dry_run "live: unsigned image in a volume denied" "image-volume-pod.yaml" "deny" "${unsigned}"
+  run_live_kyverno_dry_run "live: image from another registry denied" "other-registry-pod.yaml" "deny" \
+    "${by_kyverno} allowed-registries failed"
   run_live_kyverno_dry_run "live: signed image accepted" "signed-image-pod.yaml" "allow"
   run_live_kyverno_dry_run "live: privileged pod denied" "privileged-pod.yaml" "deny" \
     "${by_kyverno} disallow-privileged failed|violates PodSecurity .*privileged=true"
@@ -390,7 +397,7 @@ run_live_checks() {
 
   local leftover=0
   local pod_name
-  for pod_name in red-team-compliant red-team-signed-image red-team-unsigned-image red-team-privileged red-team-latest-tag red-team-hostpath; do
+  for pod_name in red-team-compliant red-team-signed-image red-team-unsigned-image red-team-privileged red-team-latest-tag red-team-hostpath red-team-image-volume red-team-other-registry; do
     if kubectl -n apps get pod "${pod_name}" >/dev/null 2>&1; then
       leftover=$((leftover + 1))
     fi

@@ -20,9 +20,7 @@ spec:
   variables:
     - name: images
       expression: >-
-        (object.spec.containers +
-        object.spec.?initContainers.orValue([]) +
-        object.spec.?ephemeralContainers.orValue([])).map(c, c.image)
+        {{- include "workload-policies.images" . | nindent 8 }}
     - name: notFixed
       expression: >-
         variables.images.filter(image,

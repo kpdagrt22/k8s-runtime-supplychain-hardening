@@ -170,6 +170,18 @@ the four files named above. The reasons:
 - The signature policy leaves Deployments alone. It writes the digest into what it
   checks, and Argo CD would see a difference to Git that never goes away.
 
+**Change, 26 Dec 2026, images from elsewhere:** the signature policy only looks at
+images whose name is on its list. That left three ways around it, each tried on a
+real cluster: a copy of the image in another registry, another way to write the same
+name (`docker.io/acme/app` and `acme/app`), and an image mounted as a volume, which
+no policy looked at. Now:
+
+- `allowed-registries` refuses images from registries that are not on a list.
+- Both policies compare the name after Kyverno has split it, and no longer the
+  text. Entries are a registry or a path in it, without wildcards. `ghcr.io/acme*`
+  would also match `ghcr.io/acme-fake`.
+- All policies that check images also check those in volumes.
+
 ### 4. NAT-less EKS mirror guidance
 
 Project 3's VPC has no NAT Gateway; the cluster can pull from ECR via interface

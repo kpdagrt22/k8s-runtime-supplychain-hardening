@@ -141,3 +141,52 @@ results:
     resources:
       - bad-untagged-cronjob
     result: fail
+
+  # policy 05: allowed-registries
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: allowed-registries
+    resources:
+      - good-pinned-pod
+      - good-sandboxed-pod
+      - signed-in-scope-pod
+    result: pass
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: allowed-registries
+    resources:
+      - bad-registry-port-untagged-pod
+      - bad-docker-hub-pod
+      - bad-similar-name-pod
+      - bad-similar-host-pod
+      - bad-image-volume-pod
+    result: fail
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-latest-tag
+    resources:
+      - bad-image-volume-pod
+    result: fail
+
+  # init and debug containers
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-latest-tag
+    resources:
+      - bad-init-container-pod
+      - bad-debug-container-pod
+    result: fail
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: disallow-privileged
+    resources:
+      - bad-init-container-pod
+      - bad-debug-container-pod
+    result: fail
+  - isValidatingPolicy: true
+    kind: Pod
+    policy: allowed-registries
+    resources:
+      - bad-init-container-pod
+      - bad-debug-container-pod
+    result: fail

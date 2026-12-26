@@ -8,10 +8,15 @@ After the install they only report. Nothing is blocked until you say so.
 | `disallow-latest-tag` | An image without a fixed version. It can change at any time, and nobody can tell later what was running. |
 | `disallow-privileged` | A container that can take over its node: privileged, or in a namespace or on a port of the node. |
 | `disallow-hostpath` | A volume with files of the node, such as the credentials of the kubelet. |
+| `allowed-registries` | An image from a registry that is not on your list. |
 | `verify-signatures-<name>` | One of your images that was not signed by a builder you trust. |
 
-The policies also check debug containers (`kubectl debug`). The first three check
-Deployments, StatefulSets, DaemonSets, Jobs and CronJobs too, so `kubectl apply`
+The last two need a list from you and are not installed without one.
+
+The policies also check init containers, debug containers (`kubectl debug`) and
+[images mounted as a volume](https://kubernetes.io/docs/tasks/configure-pod-container/image-volumes/),
+because a container can run programs from such a volume. All except the signature
+check also look at Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, so `kubectl apply`
 shows the problem at once. Without that, the Deployment is accepted, its pods
 never start, and the reason is hidden in an event.
 
@@ -77,6 +82,19 @@ Things to know before you block:
   [the way out](../../docs/from-reporting-to-blocking.md#5-be-ready-for-a-crash-of-kyverno)
   before you need it.
 
+**Where images may come from.** A registry, or a path in it:
+
+```yaml
+policies:
+  allowedRegistries:
+    registries: [ghcr.io/acme, registry.k8s.io, docker.io/library/nginx]
+```
+
+`ghcr.io/acme` means everything below it, but not `ghcr.io/acme-fake`. It does not
+matter how a pod writes the name: `nginx`, `docker.io/nginx` and
+`docker.io/library/nginx` are the same image. If your nodes pull through a mirror
+with another name, list the name that is in the pod.
+
 **Who signs your images.** An image needs a valid signature from one of the
 signers of its entry:
 
@@ -85,13 +103,13 @@ policies:
   verifySignatures:
     images:
       - name: our-apps
-        images: ["ghcr.io/acme/*"]
+        images: [ghcr.io/acme]
         signers:
           - github:
               workflow: acme/build/.github/workflows/release.yml
               refs: [refs/heads/main, refs/tags/v*]
       - name: kubernetes
-        images: ["registry.k8s.io/*"]
+        images: [registry.k8s.io]
         signers:
           - identity:
               issuer: https://accounts.google.com
@@ -101,6 +119,9 @@ policies:
 A `publicKey` works too. When this policy blocks, it also replaces the tag in the
 pod with the digest of the image that was checked. Kyverno needs access to the
 registry; for private images, see `existingImagePullSecrets` in its chart.
+
+Only the images that you list here are checked. Without `allowedRegistries`, a copy
+of your image in another registry can start without a signature. So set both.
 
 When it blocks, it looks at pods only. An unsigned image in a Deployment is
 refused when its pods start, and `kubectl describe replicaset` shows the reason.
@@ -113,9 +134,9 @@ report everywhere else.
 
 ## What it does not do
 
-- Images that you don't list under `verifySignatures` are not checked for a
-  signature. That includes a copy of your image in another registry
-  ([#21](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/issues/21)).
+- Kyverno 1.20 does not replace the tag of an image that is mounted as a volume.
+  If the signature policy blocks, write such an image with its digest. With only a
+  tag, it is refused.
 - A signature shows who signed. It does not show that the image has no
   vulnerabilities.
 - The policies look at a pod when it starts. What happens inside it later is a job

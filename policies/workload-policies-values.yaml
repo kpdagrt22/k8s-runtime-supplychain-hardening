@@ -6,12 +6,17 @@ namespaces:
   - mcp-sandboxed
 
 policies:
+  allowedRegistries:
+    registries:
+      - ghcr.io/kpdagrt22
+      - registry.k8s.io
+
   verifySignatures:
     images:
       # Built and signed by .github/workflows/supply-chain.yml.
       - name: demo-app
         images:
-          - ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening*
+          - ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening
         signers:
           - github:
               workflow: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/supply-chain.yml

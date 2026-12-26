@@ -37,6 +37,15 @@ policies:
   disallowHostPath:
     mode: ""
 
+  # Images only from registries that you name. Also set this if you check
+  # signatures: an image that is not listed below can start without one.
+  allowedRegistries:
+    mode: ""
+    # A registry, or a path in it: ghcr.io/acme means everything below it. Without
+    # an entry, the policy is not installed.
+    # Example: [ghcr.io/acme, registry.k8s.io, docker.io/library/nginx]
+    registries: []
+
   # Your images need a signature from somebody you trust. Images that are not
   # listed here are not checked.
   verifySignatures:
@@ -45,8 +54,7 @@ policies:
     # the signers of its entry. Example:
     #
     #   - name: our-apps
-    #     images:
-    #       - ghcr.io/acme/*
+    #     images: [ghcr.io/acme]
     #     signers:
     #       # A GitHub workflow, signed without a key. Several refs are possible,
     #       # and "*" matches any text.
