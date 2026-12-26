@@ -23,11 +23,19 @@ policies:
 
   verifySignatures:
     images:
-      # Built and signed by .github/workflows/supply-chain.yml.
+      # Built and signed by build-image.yml, older ones by supply-chain.yml. Anybody can
+      # use build-image.yml, so its signature alone says little. It is enough here
+      # because nobody else can push to this path, and because the old images have no
+      # build record. For your images, use verifyOrigin.
       - name: demo-app
         images:
           - ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening
         signers:
+          - github:
+              workflow: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/build-image.yml
+              refs:
+                - refs/heads/main
+                - refs/tags/v*
           - github:
               workflow: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/supply-chain.yml
               refs:

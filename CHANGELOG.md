@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Build images that the policies accept, from any repository.** [A GitHub workflow](supply-chain/README.md) builds, lists the contents, scans, pushes and signs, for one or more platforms and without a stored key. The docs show the few lines for your repository, and the matching setting for the policies. (#10)
+- The old `supply-chain.yml` can no longer be called from other repositories. It only ever built the demo image.
+
 ## 0.1.0
 
 The first release. See which workloads break your security rules before you block anything. Then block, sandbox and watch.

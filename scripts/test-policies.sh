@@ -56,10 +56,13 @@ GATEWAY=ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
 helm template x "${CHART}" --values policies/tests/origin-values.yaml \
   --show-only templates/policies/verify-origin.yaml > "${RENDERED}/origin.yaml"
 # The second one is a part of the first, for one kind of machine. Only the whole
-# image has a build record. The third one is the signed demo image.
+# image has a build record. The third one is the signed demo image. The fourth one is
+# a newer demo image, built with build-image.yml.
 pods "${GATEWAY}:0.3.0" \
   "${GATEWAY}@sha256:ac86a4d36d1446fcb74e6d5982a8c7260e86f13846e1506a5cb19a11a3b75641" \
-  "$(sed -n 's/^ *image: //p' policies/tests/red-team/signed-image-pod.yaml)" > "${RENDERED}/origin-pods.yaml"
+  "$(sed -n 's/^ *image: //p' policies/tests/red-team/signed-image-pod.yaml)" \
+  ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app@sha256:2f937e4e826d6591fa15779d332ea182d3fd4cd36517dd7a51b4e66f1d00706e \
+  > "${RENDERED}/origin-pods.yaml"
 in_background "${RENDERED}/origin.txt" apply "${RENDERED}/origin.yaml" --resource "${RENDERED}/origin-pods.yaml"
 jobs[origin]=$!
 for name in policies sandboxing; do
@@ -155,8 +158,13 @@ check "a signature alone is not enough" is "$(reason only-signed pod-3)" "need a
 check "another workflow is refused" is "$(reason other-workflow pod-1)" "need a build record"
 check "another branch is refused" is "$(reason other-branch pod-1)" "must be built from"
 check "another repository is refused" is "$(reason other-repository pod-1)" "must be built from"
-# 5 policies and 3 pods. A policy passes a pod whose image it does not check.
-check "nothing else is refused" grep -q 'pass: 7, fail: 8, warn: 0, error: 0' <<< "${origins}"
+check "an image from the workflow for all repositories is accepted" is "$(reason shared-workflow pod-4)" ""
+check "the same image, if its branch is not in the list, is refused" is \
+  "$(reason shared-workflow-branch pod-4)" "must be built from"
+check "the same workflow, used by another repository, is refused" is \
+  "$(reason shared-workflow-stranger pod-4)" "must be built from"
+# 8 policies and 4 pods. A policy passes a pod whose image it does not check.
+check "nothing else is refused" grep -q 'pass: 18, fail: 14, warn: 0, error: 0' <<< "${origins}"
 
 echo "==> What the policies accept and refuse"
 for name in policies sandboxing; do

@@ -2,13 +2,14 @@
 # this repository. The builder compiles a static Go binary; the runtime image
 # is distroless, non-root (65532:65532), and contains no shell or package
 # manager, giving a minimal CVE surface for the Trivy CRITICAL gate.
-FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 
 WORKDIR /src
 COPY go.mod main.go main_test.go ./
 
+ARG TARGETARCH
 RUN go test ./... && \
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+    CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build \
       -trimpath \
       -ldflags="-s -w" \
       -o /out/demo-app .

@@ -14,7 +14,7 @@ Security policies are risky in a cluster that is already in use: what breaks a r
 | Know what would stop working | [One command that lists it](docs/from-reporting-to-blocking.md) |
 | Run code that you do not trust, such as an AI agent | [A gVisor sandbox with network rules](sandboxing/README.md) |
 | Notice a break-in | [Falco rules](falco-rules/README.md) for a shell, a read of a secret and a call to the metadata service of the cloud, sent to Slack or your SIEM |
-| Build images that pass these checks | [A GitHub workflow](supply-chain/README.md) with a list of contents (SBOM), a scan and a signature |
+| Build images that pass these checks | [A GitHub workflow for any repository](supply-chain/README.md): list of contents (SBOM), scan, signature and a record of the origin |
 | Give an auditor evidence | [CIS benchmark, regular scans and a report template](benchmarks/README.md) |
 
 Each part works without the others.

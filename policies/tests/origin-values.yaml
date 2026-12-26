@@ -31,3 +31,20 @@ policies:
         repository: kpdagrt22/k8s-runtime-supplychain-hardening
         refs: [refs/heads/main]
         workflow: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/supply-chain.yml
+      # The demo image, built with the workflow for all repositories. It comes from
+      # the branch build-workflow, before anybody had reviewed that.
+      - &shared
+        name: shared-workflow
+        images: [ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app]
+        repository: kpdagrt22/k8s-runtime-supplychain-hardening
+        refs: [refs/heads/build-workflow]
+        workflow: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/build-image.yml
+      - <<: *shared
+        name: shared-workflow-branch
+        refs: [refs/heads/main, refs/tags/v*]
+        workflowRefs: [refs/heads/*]
+      # Anybody can use the workflow. So this one must not accept our image.
+      - <<: *shared
+        name: shared-workflow-stranger
+        repository: acme/shop
+        workflowRefs: [refs/heads/*]

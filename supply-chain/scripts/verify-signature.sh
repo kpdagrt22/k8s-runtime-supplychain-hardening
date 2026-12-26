@@ -9,7 +9,7 @@ if [[ $# -lt 1 || $# -gt 2 ]]; then
 fi
 
 image_ref="$1"
-identity="${2:-https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/supply-chain.yml@refs/heads/main}"
+identity="${2:-https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/build-image.yml@refs/heads/main}"
 
 if ! command -v cosign >/dev/null 2>&1; then
   echo "error: cosign is required (pinned v3.1.7 in CI)" >&2
