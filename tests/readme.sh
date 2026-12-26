@@ -13,6 +13,7 @@ run() {
     *what-would-break*)
       # Again until Kyverno has checked everything. Nothing runs that breaks a rule.
       docker compose -f demo/compose.yaml run --rm -T demo bash -c "
+        cd /tmp # it downloads the script, and the repository is read-only here
         for _ in \$(seq 1 30); do $1 && exit; sleep 5; done; exit 1"
       ;;
     helm* | kubectl*)
