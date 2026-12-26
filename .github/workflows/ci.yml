@@ -53,6 +53,7 @@ jobs:
           for script in \
             scripts/validate-k8s.sh \
             scripts/test-policies.sh \
+            scripts/what-would-break.sh \
             supply-chain/scripts/generate-sbom.sh \
             supply-chain/scripts/scan-image.sh \
             supply-chain/scripts/verify-signature.sh \

@@ -28,12 +28,15 @@ helm upgrade --install workload-policies charts/workload-policies --namespace ky
 ```
 
 This reports on all namespaces except the ones in `excludedNamespaces`.
-`kubectl apply` now prints a warning for a pod that breaks a rule, and Kyverno
-writes a report for everything that already runs:
+`kubectl apply` now prints a warning for a pod that breaks a rule. After about a
+minute, this shows which workloads would not start again if the policies blocked:
 
 ```bash
-kubectl get policyreports --all-namespaces
+bash scripts/what-would-break.sh
 ```
+
+[From reporting to blocking](../../docs/from-reporting-to-blocking.md) has the next
+steps.
 
 ## Settings
 
@@ -69,8 +72,10 @@ Things to know before you block:
 - What already runs keeps running. It can also get new labels, be scaled, be
   repaired and be deleted. But a pod that restarts on another node is a new pod,
   and it is refused.
-- If Kyverno is down, no new pods can start in the checked namespaces. In
-  production, run at least three replicas of its admission controller.
+- If Kyverno does not answer, no new pods can start in the checked namespaces.
+  Read
+  [the way out](../../docs/from-reporting-to-blocking.md#5-be-ready-for-a-crash-of-kyverno)
+  before you need it.
 
 **Who signs your images.** An image needs a valid signature from one of the
 signers of its entry:
@@ -97,10 +102,10 @@ A `publicKey` works too. When this policy blocks, it also replaces the tag in th
 pod with the digest of the image that was checked. Kyverno needs access to the
 registry; for private images, see `existingImagePullSecrets` in its chart.
 
-This policy looks at pods only. An unsigned image in a Deployment is refused when
-its pods start, and `kubectl describe replicaset` shows the reason. Otherwise
-Kyverno would write the digest into the Deployment, and Argo CD or Flux would see
-a difference to Git that never goes away.
+When it blocks, it looks at pods only. An unsigned image in a Deployment is
+refused when its pods start, and `kubectl describe replicaset` shows the reason.
+Otherwise Kyverno would write the digest into the Deployment, and Argo CD or Flux
+would see a difference to Git that never goes away.
 
 **Different rules in one cluster.** Install the chart twice, with another release
 name, other namespaces and a `nameSuffix`. For example, block in production and

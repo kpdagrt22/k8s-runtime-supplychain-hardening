@@ -24,11 +24,11 @@ autogen:
 {{- define "workload-policies.actions" -}}
 {{- if eq .mode "block" -}}
 validationActions: [Deny]
-# If Kyverno is down, no new pods can start in the checked namespaces.
+# If Kyverno does not answer, no new pods can start in the checked namespaces.
 failurePolicy: Fail
 {{- else -}}
 validationActions: [Audit, Warn]
-# If Kyverno is down, everything can start.
+# If Kyverno does not answer, everything can start.
 failurePolicy: Ignore
 {{- end -}}
 {{- end }}
