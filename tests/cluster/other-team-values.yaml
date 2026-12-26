@@ -12,7 +12,7 @@ policies:
     images:
       - name: with-key
         images:
-          - ghcr.io/kyverno/test-verify-image*
+          - ghcr.io/kyverno/test-verify-image
         signers:
           # From the documentation of Kyverno.
           - publicKey: |
@@ -23,7 +23,7 @@ policies:
             transparencyLog: false
       - name: kubernetes
         images:
-          - registry.k8s.io/*
+          - registry.k8s.io
         signers:
           # https://kubernetes.io/docs/tasks/administer-cluster/verify-signed-artifacts/
           - identity:

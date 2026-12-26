@@ -1,0 +1,8 @@
+# On top of policies/workload-policies-values.yaml: the stand-ins for the gateway
+# and the agent use an image of Docker Hub.
+policies:
+  allowedRegistries:
+    registries:
+      - ghcr.io/kpdagrt22
+      - registry.k8s.io
+      - docker.io/library/python

@@ -139,3 +139,85 @@ spec:
   containers:
     - name: tool
       image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:d817731bfefc8e0e1969ba5a9cd53bc7451accb8@sha256:837d4e68198b0d6cabc58c00841178a9db8a2084a8e32148133fbd2131ff2e1e
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-docker-hub-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: nginx:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-similar-name-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/kpdagrt22-fake/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-similar-host-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io.example.com/pause:3.10
+---
+# Kubernetes can mount an image as a volume. The container can run programs from
+# it, so it needs the same checks as the image of a container.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-image-volume-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+      command: ["/tools/bin/busybox", "sh"]
+      volumeMounts:
+        - name: tools
+          mountPath: /tools
+  volumes:
+    - name: tools
+      image:
+        reference: busybox:latest
+---
+# The rules are not only for the main containers.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-init-container-pod
+  namespace: apps
+spec:
+  initContainers:
+    - name: setup
+      image: busybox
+      securityContext:
+        privileged: true
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+---
+# What `kubectl debug` adds to a pod
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-debug-container-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+  ephemeralContainers:
+    - name: debugger
+      image: busybox
+      securityContext:
+        privileged: true

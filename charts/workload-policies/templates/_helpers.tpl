@@ -11,6 +11,30 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- printf "%s%s" .name (ternary (printf "-%s" $suffix) "" (ne $suffix "")) -}}
 {{- end }}
 
+{{/* All images of a pod. Kubernetes can also mount an image as a volume, and a
+container can then run programs from it. */}}
+{{- define "workload-policies.images" -}}
+(object.spec.containers +
+object.spec.?initContainers.orValue([]) +
+object.spec.?ephemeralContainers.orValue([])).map(c, c.image) +
+object.spec.?volumes.orValue([])
+  .filter(volume, volume.?image.?reference.orValue("") != "")
+  .map(volume, volume.image.reference)
+{{- end }}
+
+{{/* Is an image in one of these registries or paths? Kyverno splits the name, so
+that all ways to write it count: busybox, docker.io/library/busybox and
+index.docker.io/library/busybox are the same. The slash at the end keeps
+ghcr.io/acme from matching ghcr.io/acme-fake. Arguments: image, paths. */}}
+{{- define "workload-policies.isIn" -}}
+{{- $paths := list }}
+{{- range .paths }}
+{{- $paths = append $paths (regexReplaceAll "^docker\\.io(/|$)" . "index.docker.io$1") }}
+{{- end -}}
+{{ toJson $paths }}.exists(path,
+  (image({{ .image }}).registry() + "/" + image({{ .image }}).repository() + "/").startsWith(path + "/"))
+{{- end }}
+
 {{/* The same rules for whatever creates the pods, so that `kubectl apply` already
 fails. ReplicaSets are left out: they are made from a Deployment that was
 checked, and old ones would stay in the reports. */}}

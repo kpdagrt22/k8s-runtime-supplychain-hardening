@@ -6,7 +6,7 @@ directory has the settings for the cluster of this project, and the tests.
 
 | File | What it is |
 | --- | --- |
-| `workload-policies-values.yaml` | The settings for the chart: block in `apps` and `mcp-sandboxed`, and check the signature of our own images |
+| `workload-policies-values.yaml` | The settings for the chart: block in `apps` and `mcp-sandboxed`, allow images from two registries, and check the signature of our own images |
 | `kyverno-values.yaml` | The settings for Kyverno (chart `3.10.0`, Kyverno `v1.20.0`), with notes for a copy of its images in ECR |
 | `namespaces/restricted-baseline.yaml` | The namespace `mcp-sandboxed` with the Pod Security Standard `restricted` |
 | `tests/` | Pods and Deployments that must be accepted or refused |
@@ -56,6 +56,8 @@ kyverno apply policies/tests/rendered/policies.yaml \
   connection. The limit is 30 seconds, the most that Kubernetes allows.
 - The check asks the registry and `rekor.sigstore.dev`. The EKS project has no
   internet access, so this policy does not work there without a proxy.
+- With copies of the images in ECR, add your ECR registry to `allowedRegistries`
+  and to the images under `verifySignatures`.
 - The policies use the new Kyverno API (`policies.kyverno.io`), because `v1.20`
   no longer runs the old `ClusterPolicy`. See
   [ADR-001](../docs/adr/ADR-001-supply-chain-and-admission-policies.md).

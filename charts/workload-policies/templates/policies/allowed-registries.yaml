@@ -1,0 +1,33 @@
+{{- $settings := .Values.policies.allowedRegistries }}
+{{- $mode := default .Values.mode $settings.mode }}
+{{- if and $settings.registries (ne $mode "off") }}
+apiVersion: policies.kyverno.io/v1beta1
+kind: ValidatingPolicy
+metadata:
+  name: {{ include "workload-policies.name" (dict "root" . "name" "allowed-registries") }}
+  labels:
+    {{- include "workload-policies.labels" . | nindent 4 }}
+  annotations:
+    policies.kyverno.io/title: Images only from known registries
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      Anybody can put an image into a public registry. This also closes a gap of
+      the signature check, which only looks at the images that you list there.
+spec:
+  {{- include "workload-policies.actions" (dict "mode" $mode) | nindent 2 }}
+  {{- include "workload-policies.match" (dict "root" .) | nindent 2 }}
+  {{- include "workload-policies.controllers" . | nindent 2 }}
+  variables:
+    - name: images
+      expression: >-
+        {{- include "workload-policies.images" . | nindent 8 }}
+    - name: notAllowed
+      expression: >-
+        variables.images.filter(name, !
+        {{- include "workload-policies.isIn" (dict "image" "name" "paths" $settings.registries) | nindent 8 }})
+  validations:
+    - expression: "variables.notAllowed.size() == 0"
+      messageExpression: >-
+        "Images from this registry are not allowed: " + variables.notAllowed.join(", ")
+{{- end }}

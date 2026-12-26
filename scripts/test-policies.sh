@@ -43,10 +43,15 @@ check "a policy that does not exist" refuses "disallowRoot" --set policies.disal
 check "namespaces and a selector at the same time" refuses "not both" \
   --set 'namespaces={apps}' --set namespaceSelector.matchLabels.team=a
 check "signed images without a signer" refuses "signers" \
-  --set "${signer}.name=a" --set "${signer}.images={ghcr.io/acme/*}"
+  --set "${signer}.name=a" --set "${signer}.images={ghcr.io/acme}"
 check "an identity without a subject" refuses "signers" \
-  --set "${signer}.name=a" --set "${signer}.images={ghcr.io/acme/*}" \
+  --set "${signer}.name=a" --set "${signer}.images={ghcr.io/acme}" \
   --set "${signer}.signers[0].identity.issuer=https://accounts.google.com"
+
+for name in 'ghcr.io/acme/*' ghcr.io/acme/ acme/app nginx https://ghcr.io/acme; do
+  check "the registry ${name}" refuses "registries" \
+    --set "policies.allowedRegistries.registries={${name}}"
+done
 
 echo "==> The modes"
 actions() { # policy, helm arguments...; prints action and failure policy
@@ -70,6 +75,35 @@ if [[ -z "${KYVERNO_BIN:-}" ]]; then
     KYVERNO_BIN=.ci/bin/kyverno
   fi
 fi
+echo "==> An image can be written in several ways"
+RENDERED=policies/tests/rendered
+result() { # helm arguments... -- images...; prints how many pods pass and fail
+  local settings=() image i=0
+  while [[ "$1" != "--" ]]; do settings+=("$1"); shift; done
+  shift
+  helm template x "${CHART}" --set policies.disallowLatestTag.mode=off \
+    --set policies.disallowPrivileged.mode=off --set policies.disallowHostPath.mode=off \
+    "${settings[@]}" --show-only 'templates/policies/*.yaml' > "${RENDERED}/names.yaml"
+  for image in "$@"; do
+    i=$((i + 1))
+    printf -- '---\napiVersion: v1\nkind: Pod\nmetadata: {name: pod-%s, namespace: apps}\n' "${i}"
+    printf 'spec: {containers: [{name: app, image: "%s"}]}\n' "${image}"
+  done > "${RENDERED}/names-pods.yaml"
+  "${KYVERNO_BIN}" apply "${RENDERED}/names.yaml" --values-file policies/tests/values.yaml \
+    --resource "${RENDERED}/names-pods.yaml" 2>&1 | grep -o 'pass: [0-9]*, fail: [0-9]*' || true
+}
+BUSYBOX=(busybox:1.37 library/busybox:1.37 docker.io/busybox:1.37
+  docker.io/library/busybox:1.37 index.docker.io/library/busybox:1.37)
+registries='policies.allowedRegistries.registries'
+check "all names of an allowed image are accepted" is \
+  "$(result --set "${registries}={docker.io/library/busybox}" -- "${BUSYBOX[@]}")" "pass: 5, fail: 0"
+check "names that only look similar are refused" is \
+  "$(result --set "${registries}={docker.io/library/busybox,registry.k8s.io,localhost:5000}" -- \
+    busybox-fake:1 library/busybox2:1 acme/busybox:1 ghcr.io/library/busybox:1 \
+    registry.k8s.io.example.com/pause:1 example.com/registry.k8s.io/pause:1 localhost:5001/app:1)" \
+  "pass: 0, fail: 7"
+check "without a list, the policy is not installed" is "$(actions allowed-registries)" ""
+
 echo "==> What the policies accept and refuse"
 check "policies/tests" "${KYVERNO_BIN}" test policies/tests
 check "sandboxing/tests" "${KYVERNO_BIN}" test sandboxing/tests

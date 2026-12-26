@@ -3,6 +3,7 @@
 {{- range $name, $policy := .Values.policies }}
 {{- $mode := default $.Values.mode $policy.mode }}
 {{- if and (eq $name "verifySignatures") (not $policy.images) }}
+{{- else if and (eq $name "allowedRegistries") (not $policy.registries) }}
 {{- else if eq $mode "block" }}{{ $blocking = append $blocking $name }}
 {{- else if eq $mode "report" }}{{ $reporting = append $reporting $name }}
 {{- end }}
@@ -15,6 +16,9 @@ These policies only report: {{ join ", " $reporting }}
 {{- end }}
 {{- if not .Values.policies.verifySignatures.images }}
 Signatures are not checked. List your images under policies.verifySignatures.images.
+{{- else if not .Values.policies.allowedRegistries.registries }}
+Images from other registries can start without a signature. Set
+policies.allowedRegistries.registries to stop them.
 {{- end }}
 
 In about a minute, see which workloads would not start again if they blocked:
