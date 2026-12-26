@@ -56,7 +56,8 @@ step "Start workloads that break the rules"
 kubectl create namespace apps # as in the EKS repository
 kubectl label namespace apps pod-security.kubernetes.io/enforce=restricted
 kubectl apply -f tests/cluster/old-workload.yaml
-kubectl apply -f tests/cluster/legacy.yaml
+# A new namespace gets its service account after a moment. A pod needs it.
+within_a_minute kubectl apply -f tests/cluster/legacy.yaml
 kubectl -n apps rollout status deployment/old --timeout=3m
 kubectl -n legacy wait --for=condition=Ready pod --all --timeout=3m
 
@@ -76,18 +77,21 @@ policies_ready
 
 step "See what would break"
 check "nothing is refused yet" starts legacy mirror.gcr.io/library/busybox
-for _ in $(seq 1 30); do
-  status=0
-  bash scripts/what-would-break.sh --owner-label team > /tmp/would-break.txt 2>&1 || status=$?
-  if (( status != 2 )); then # 2: not everything was checked yet
-    break
-  fi
-  sleep 5
-done
-cat /tmp/would-break.txt
-bash scripts/what-would-break.sh --json > /tmp/would-break.json || true
-check "the list has each of them, and nothing else" diff tests/cluster/would-break.txt \
-  <(jq -r '.wouldBreak[] | "\(.namespace) \(.workload) \(.pods) \(.policy)"' /tmp/would-break.json)
+what_would_break() {
+  for _ in $(seq 1 30); do
+    status=0
+    bash scripts/what-would-break.sh --owner-label team > /tmp/would-break.txt 2>&1 || status=$?
+    if (( status != 2 )); then # 2: not everything was checked yet
+      break
+    fi
+    sleep 5
+  done
+  cat /tmp/would-break.txt
+  bash scripts/what-would-break.sh --json > /tmp/would-break.json || true
+  diff tests/cluster/would-break.txt \
+    <(jq -r '.wouldBreak[] | "\(.namespace) \(.workload) \(.pods) \(.policy)"' /tmp/would-break.json)
+}
+check "the list has each of them, and nothing else" what_would_break
 
 step "Block, and restart everything"
 helm upgrade workload-policies charts/workload-policies \
@@ -100,7 +104,8 @@ check "a pod with an image from another registry is refused" \
   within_a_minute refused allowed-registries starts legacy mirror.gcr.io/library/busybox:1.37
 check "a pod without a signature is refused" \
   within_a_minute refused verify-signatures-demo-app starts legacy \
-  "$(sed -n 's/^ *image: \(ghcr.*\)/\1/p' tests/cluster/legacy.yaml)"
+  "$(kubectl -n legacy get deployment unsigned -o jsonpath='{.spec.template.spec.containers[0].image}')"
+check "the list is still the same" what_would_break
 kubectl -n legacy delete pod --all
 kubectl -n legacy rollout status deployment/good --timeout=2m
 sleep 20 # time for the others to come back, which they must not
@@ -147,6 +152,12 @@ old_pods() {
     --field-selector=status.phase=Running | grep -vc Terminating
 }
 check "it is still running" test "$(old_pods)" = 2
+debug_old_pod() { # image
+  kubectl -n apps debug "$(kubectl -n apps get pods --selector app.kubernetes.io/name=old \
+    --output name | head -1)" --image="$1" --profile=restricted
+}
+check "it can be debugged" debug_old_pod registry.k8s.io/pause:3.10
+check "but not with any image" refused allowed-registries debug_old_pod busybox:1.37
 kubectl -n apps scale deployment/old --replicas=1
 kubectl -n apps wait deployment/old --for=jsonpath='{.status.replicas}'=1 --timeout=1m
 check "it can be scaled down" test "$(old_pods)" = 1

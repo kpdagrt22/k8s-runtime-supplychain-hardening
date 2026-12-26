@@ -221,3 +221,31 @@ spec:
       image: busybox
       securityContext:
         privileged: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-signed-image-volume-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+  volumes:
+    - name: tools
+      image:
+        reference: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:88a2ec75da0daf3c2e88a8b32239a7bcff86d179@sha256:befbeebe4c049f1f4438e16c2c5de0d3317f761b225de6060d0da5d8731b4b68
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-image-volume-without-digest-pod
+  namespace: apps
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+  volumes:
+    - name: tools
+      image:
+        reference: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:88a2ec75da0daf3c2e88a8b32239a7bcff86d179

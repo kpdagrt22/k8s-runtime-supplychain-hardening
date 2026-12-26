@@ -53,7 +53,9 @@ spec:
     # Replace the tag with the digest that was checked. Otherwise somebody could
     # move the tag to another image after the check.
     mutateDigest: {{ eq $mode "block" }}
-    verifyDigest: {{ eq $mode "block" }}
+    # The validations below do this. Kyverno would also ask for a digest in pods
+    # that are older than the policy, and not say whether their image is signed.
+    verifyDigest: false
   {{- include "workload-policies.match" (dict "root" $root) | nindent 2 }}
   {{- if eq $mode "block" }}
   # Pods only. Otherwise Kyverno would write the digest into the Deployment, and
@@ -67,10 +69,20 @@ spec:
   matchImageReferences:
     - expression: >-
         {{- include "workload-policies.isIn" (dict "image" "ref" "paths" $entry.images) | nindent 8 }}
+  # Kyverno has lists with these three names, and every image in any list needs a
+  # signature. Its lists also have the old images of a pod that gets a debug
+  # container. So replace them, and use our own.
   images:
+    {{- range list "containers" "initContainers" "ephemeralContainers" }}
+    - name: {{ . }}
+      expression: "[]"
+    {{- end }}
     - name: all
       expression: >-
         {{- include "workload-policies.images" $root | nindent 8 }}
+    - name: volumes
+      expression: >-
+        {{- include "workload-policies.volumeImages" $root | nindent 8 }}
   attestors:
     {{- range $i, $attestor := $attestors }}
     - name: signer{{ $i }}
@@ -83,5 +95,17 @@ spec:
         {{- range $i, $_ := $attestors }}{{ if $i }}, {{ end }}attestors.signer{{ $i }}{{ end -}}
         ])).all(valid, valid > 0)
       message: {{ printf "Images from %s need a signature from a trusted signer" (join ", " $entry.images) | quote }}
+    # Kyverno 1.20 does not replace the tag of an image volume.
+    - expression: images.volumes.all(image, image.contains("@"))
+      message: An image that is mounted as a volume needs a digest, not only a tag
+    {{- if eq $mode "block" }}
+    # The digest was added before this check. It is only missing if something else
+    # changed the pod after that. Not for the background scan of what already
+    # runs: there, nobody asks for anything, so the request has no user.
+    - expression: >-
+        request == null || request.?userInfo.?username.orValue("") == "" ||
+        images.all.all(image, image.contains("@"))
+      message: The digest of the image is missing
+    {{- end }}
 {{- end }}
 {{- end }}

@@ -190,3 +190,17 @@ results:
       - bad-init-container-pod
       - bad-debug-container-pod
     result: fail
+
+  # image volumes with a signed image
+  - isImageValidatingPolicy: true
+    kind: Pod
+    policy: verify-signatures-demo-app
+    resources:
+      - good-signed-image-volume-pod
+    result: pass
+  - isImageValidatingPolicy: true
+    kind: Pod
+    policy: verify-signatures-demo-app
+    resources:
+      - bad-image-volume-without-digest-pod
+    result: fail

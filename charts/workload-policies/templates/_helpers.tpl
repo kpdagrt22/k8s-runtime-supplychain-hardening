@@ -11,13 +11,33 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- printf "%s%s" .name (ternary (printf "-%s" $suffix) "" (ne $suffix "")) -}}
 {{- end }}
 
-{{/* All images of a pod. Kubernetes can also mount an image as a volume, and a
-container can then run programs from it. */}}
+{{/* Is this only about a new debug container? Then Kubernetes does not let anybody
+change the rest of the pod. The rest can be older than the policies, and it must
+still be possible to debug it. */}}
+{{- define "workload-policies.isDebug" -}}
+(request != null && request.?subResource.orValue("") == "ephemeralcontainers")
+{{- end }}
+
+{{/* The containers to check: all, or only the new debug container. */}}
+{{- define "workload-policies.containers" -}}
+({{ include "workload-policies.isDebug" . }} ?
+  object.spec.?ephemeralContainers.orValue([]).filter(c,
+    !oldObject.?spec.?ephemeralContainers.orValue([]).exists(old, old.name == c.name)) :
+  object.spec.containers +
+  object.spec.?initContainers.orValue([]) +
+  object.spec.?ephemeralContainers.orValue([]))
+{{- end }}
+
+{{/* The images to check. */}}
 {{- define "workload-policies.images" -}}
-(object.spec.containers +
-object.spec.?initContainers.orValue([]) +
-object.spec.?ephemeralContainers.orValue([])).map(c, c.image) +
-object.spec.?volumes.orValue([])
+{{ include "workload-policies.containers" . }}.map(c, c.image) +
+{{ include "workload-policies.volumeImages" . }}
+{{- end }}
+
+{{/* Kubernetes can also mount an image as a volume. A container can then run
+programs from it. */}}
+{{- define "workload-policies.volumeImages" -}}
+({{ include "workload-policies.isDebug" . }} ? [] : object.spec.?volumes.orValue([]))
   .filter(volume, volume.?image.?reference.orValue("") != "")
   .map(volume, volume.image.reference)
 {{- end }}
