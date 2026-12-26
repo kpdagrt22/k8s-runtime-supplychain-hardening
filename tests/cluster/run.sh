@@ -232,14 +232,14 @@ ALERTS=(
 for attack in "gateway gateway" "shop web"; do
   read -r pod container <<< "${attack}"
   "in_${pod}" sh -c 'cat /var/run/secrets/kubernetes.io/serviceaccount/token >/dev/null'
-  "in_${pod}" cat /run/secrets/kubernetes.io/serviceaccount/namespace /proc/1/environ >/dev/null
+  "in_${pod}" cat /run/secrets/kubernetes.io/serviceaccount/namespace /proc/self/environ >/dev/null
   connects "in_${pod}" 169.254.169.254 80 || true
   who="namespace=apps pod=${pod} container=${container} .*"
   ALERTS+=(
     "Falco reports the shell in ${pod}|Shell in a container .${who}command=sh -c cat"
     "Falco reports the read of the token in ${pod}|Read of a secret in a container .${who}file=/var/run/secrets/kubernetes.io/serviceaccount/token"
     "Falco reports the same read through /run in ${pod}|Read of a secret in a container .${who}file=/run/secrets/kubernetes.io/serviceaccount/namespace"
-    "Falco reports the read of the environment in ${pod}|Read of a secret in a container .${who}file=/proc/1/environ"
+    "Falco reports the read of the environment in ${pod}|Read of a secret in a container .${who}file=/proc/self/environ"
     "Falco reports the call to the metadata service from ${pod}|cloud metadata service .${who}addr=169.254.169.254:80"
   )
 done
