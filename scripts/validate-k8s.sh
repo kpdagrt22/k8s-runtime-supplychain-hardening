@@ -9,7 +9,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HELM_VERSION="3.22.2"
 KUBECONFORM_IMAGE="${KUBECONFORM_IMAGE:-ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e}"
 CRD_CATALOG_SHA="6e41066928e40c53fca051e347546547ec96bb43"
-KUBECONFORM_SCHEMA_URL="https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRD_CATALOG_SHA}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+# GitHub limits downloads per address, which CI machines share. These are copies.
+KUBECONFORM_SCHEMA_URL="https://cdn.jsdelivr.net/gh/yannh/kubernetes-json-schema@master/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json"
+KUBECONFORM_CRD_SCHEMA_URL="https://cdn.jsdelivr.net/gh/datreeio/CRDs-catalog@${CRD_CATALOG_SHA}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
 if ! command -v helm >/dev/null 2>&1; then
   echo "error: helm ${HELM_VERSION} is required in PATH" >&2
@@ -31,8 +33,10 @@ WORK_ROOT="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 WORK_DIR="$(mktemp -d "${WORK_ROOT}/validate-k8s.XXXXXX")"
 CHARTS_DIR="${WORK_DIR}/charts"
 RENDERED_DIR="${WORK_DIR}/rendered"
-mkdir -p "${CHARTS_DIR}" "${RENDERED_DIR}"
+SCHEMAS_DIR="${WORK_DIR}/schemas" # each one is downloaded only once
+mkdir -p "${CHARTS_DIR}" "${RENDERED_DIR}" "${SCHEMAS_DIR}"
 chmod 755 "${WORK_DIR}" "${CHARTS_DIR}" "${RENDERED_DIR}"
+chmod 777 "${SCHEMAS_DIR}"
 trap 'rm -rf "${WORK_DIR}"' EXIT
 
 run_kubeconform() {
@@ -42,6 +46,7 @@ run_kubeconform() {
     docker run --rm \
       -v "${REPO_ROOT}:${REPO_ROOT}:ro" \
       -v "${WORK_DIR}:${WORK_DIR}:ro" \
+      -v "${SCHEMAS_DIR}:${SCHEMAS_DIR}" \
       -w "${REPO_ROOT}" \
       "${KUBECONFORM_IMAGE}" "$@"
   fi
@@ -109,8 +114,9 @@ KC_ARGS=(
   -summary
   -kubernetes-version 1.36.0
   -skip CustomResourceDefinition
-  -schema-location default
+  -cache "${SCHEMAS_DIR}"
   -schema-location "${KUBECONFORM_SCHEMA_URL}"
+  -schema-location "${KUBECONFORM_CRD_SCHEMA_URL}"
 )
 
 for spec in "${CHARTS[@]}"; do

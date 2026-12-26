@@ -14,14 +14,15 @@ FALCO="falco-test"
 WATCHED="falco-test-shop"
 QUIET="falco-test-quiet" # watched, but all of this is normal for it
 OTHER="falco-test-other" # not watched
+DEBUG="falco-test-debug" # starts with a shell and a terminal, as `kubectl debug -it` does
 
-for name in "${FALCO}" "${WATCHED}" "${QUIET}" "${OTHER}"; do
+for name in "${FALCO}" "${WATCHED}" "${QUIET}" "${OTHER}" "${DEBUG}"; do
   if docker container inspect "${name}" >/dev/null 2>&1; then
     echo "error: a container named ${name} already exists" >&2
     exit 1
   fi
 done
-trap 'docker rm -f "${FALCO}" "${WATCHED}" "${QUIET}" "${OTHER}" >/dev/null 2>&1 || true' EXIT
+trap 'docker rm -f "${FALCO}" "${WATCHED}" "${QUIET}" "${OTHER}" "${DEBUG}" >/dev/null 2>&1 || true' EXIT
 
 docker run -d --name "${FALCO}" --privileged \
   -v /var/run/docker.sock:/host/var/run/docker.sock:ro \
@@ -44,6 +45,7 @@ for name in "${WATCHED}" "${QUIET}" "${OTHER}"; do
   docker run -d --name "${name}" --network none --cap-add NET_ADMIN \
     "${APP_IMAGE}" sh -c 'sleep 120; echo done' >/dev/null
 done
+docker run -d --tty --name "${DEBUG}" --network none "${APP_IMAGE}" sh >/dev/null
 sleep 3 # Falco looks up the container names in the background
 
 for name in "${QUIET}" "${OTHER}" "${WATCHED}"; do
@@ -71,6 +73,7 @@ done
 # name|pattern in the alert
 CHECKS=(
   "a shell|Shell in a container .*container=${WATCHED} .*command=sh -c cat"
+  "a shell with a terminal as the first process|Shell in a container .*container=${DEBUG} .*command=sh "
   "a read of /etc/shadow|Read of a secret .*container=${WATCHED} .*file=/etc/shadow"
   "a read of the environment of a process|Read of a secret .*container=${WATCHED} .*file=/proc/1/environ"
   "the metadata service, no route|metadata service .*container=${WATCHED} .*addr=169.254.169.254:80 result=ENETUNREACH"
@@ -80,7 +83,7 @@ CHECKS=(
 )
 # Must not be in any alert.
 QUIET_CHECKS=(
-  "the first process of a container|command=sh -c sleep"
+  "a shell script that starts a container|command=sh -c sleep"
   "another address|metadata service .*addr=127"
   "a container that is an exception|container=${QUIET} "
   "a shell in a container that is not watched|Shell in a container .*container=${OTHER} "

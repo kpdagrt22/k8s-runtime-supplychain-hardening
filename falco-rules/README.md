@@ -65,13 +65,13 @@ This uses [Falcosidekick](https://github.com/falcosecurity/falcosidekick), which
 ## Limits
 
 - **An attacker who knows the rules can avoid them,** for example with a shell under another name. The rules find the usual first steps.
-- **The first process of a container is not checked.** Many images start with a shell script. The [policies](../charts/workload-policies/README.md) decide which images may start.
+- **A shell that starts a container is only an alert if it has a terminal,** as with `kubectl debug -it`. Many images start with a shell script, which has none. The [policies](../charts/workload-policies/README.md) decide which images may start.
 - **Mounted secrets in other places** than `/run/secrets` and `/var/run/secrets` are not watched.
 - **Falco sees little inside a gVisor sandbox,** because gVisor handles most system calls itself. The [sandbox](../sandboxing/README.md) relies on its network rules instead.
 - **Falco needs access to the node.** It runs in the namespace `security`, which allows that. Do not run applications there.
 
 ## Tests
 
-- [`tests/detect.sh`](tests/detect.sh) starts Falco on your own kernel (Linux or Docker Desktop), attacks three containers and checks the alerts, also that there are none where there should be none. It takes about 20 seconds.
+- [`tests/detect.sh`](tests/detect.sh) starts Falco on your own kernel (Linux or Docker Desktop), attacks four containers and checks the alerts, also that there are none where there should be none. It takes about 20 seconds.
 - [`tests/cluster/run.sh`](../tests/cluster/run.sh) installs it in a cluster as described above, attacks two workloads and checks that the alerts arrive. A small web server stands in for Slack.
 - `falco --validate` checks the rules, and refuses [a wrong one](tests/invalid-rule.yaml).
