@@ -1,0 +1,28 @@
+{{- $mode := default .Values.mode .Values.policies.disallowHostPath.mode }}
+{{- if ne $mode "off" }}
+apiVersion: policies.kyverno.io/v1beta1
+kind: ValidatingPolicy
+metadata:
+  name: {{ include "workload-policies.name" (dict "root" . "name" "disallow-hostpath") }}
+  labels:
+    {{- include "workload-policies.labels" . | nindent 4 }}
+  annotations:
+    policies.kyverno.io/title: No files of the node
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      A hostPath volume gives a pod files of the node, for example the
+      credentials of the kubelet or the socket of the container runtime.
+spec:
+  {{- include "workload-policies.actions" (dict "mode" $mode) | nindent 2 }}
+  {{- include "workload-policies.match" (dict "root" .) | nindent 2 }}
+  {{- include "workload-policies.controllers" . | nindent 2 }}
+  variables:
+    - name: hostPaths
+      expression: >-
+        object.spec.?volumes.orValue([]).filter(volume, has(volume.hostPath))
+  validations:
+    - expression: "variables.hostPaths.size() == 0"
+      messageExpression: >-
+        "hostPath volumes are not allowed: " + variables.hostPaths.map(volume, volume.name).join(", ")
+{{- end }}

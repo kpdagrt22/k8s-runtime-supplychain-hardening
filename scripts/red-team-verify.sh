@@ -3,6 +3,7 @@
 #
 # Offline mode (default, no cluster required):
 #   - verifies pinned Kyverno CLI v1.20.0
+#   - renders charts/workload-policies with the settings of this repository
 #   - runs `kyverno apply` against red-team fixtures proving rejection of
 #     unsigned images (ImageValidatingPolicy), privileged pods, :latest tags,
 #     and hostPath mounts, plus acceptance of a compliant hardened pod and of
@@ -131,7 +132,8 @@ run_kyverno_apply_case() {
   local rc=0
 
   set +e
-  output="$("${KYVERNO_BIN}" apply "${REPO_ROOT}/policies/cluster" \
+  output="$("${KYVERNO_BIN}" apply "${REPO_ROOT}/policies/tests/rendered/policies.yaml" \
+    --values-file "${REPO_ROOT}/policies/tests/values.yaml" \
     --resource "${FIXTURES_DIR}/${fixture}" 2>&1)"
   rc=$?
   set -e
@@ -207,17 +209,20 @@ run_falco_case() {
 
 run_offline_checks() {
   resolve_kyverno
+  bash "${REPO_ROOT}/scripts/test-policies.sh" --render-only
   echo "== Offline red-team verification (Kyverno CLI + pinned Falco container) =="
   echo "Kyverno CLI: ${KYVERNO_BIN}"
 
   run_kyverno_apply_case "red-team: unsigned image rejected" \
-    "unsigned-image-pod.yaml" "verify-image-signatures" "deny" "no signatures found"
+    "unsigned-image-pod.yaml" "verify-signatures-demo-app" "deny" "no signatures found"
   run_kyverno_apply_case "red-team: signed image accepted" \
     "signed-image-pod.yaml" "all" "allow"
   run_kyverno_apply_case "red-team: privileged pod rejected" \
     "privileged-pod.yaml" "disallow-privileged" "deny"
   run_kyverno_apply_case "red-team: :latest tag rejected" \
     "latest-tag-pod.yaml" "disallow-latest-tag" "deny"
+  run_kyverno_apply_case "red-team: Deployment with :latest rejected" \
+    "latest-tag-deployment.yaml" "disallow-latest-tag" "deny"
   run_kyverno_apply_case "red-team: hostPath mount rejected" \
     "hostpath-pod.yaml" "disallow-hostpath" "deny"
   run_kyverno_apply_case "red-team: compliant pod accepted" \
@@ -321,7 +326,7 @@ run_live_checks() {
   local out="" rc=0
   set +e
   out="$(kubectl get validatingpolicies.policies.kyverno.io disallow-latest-tag disallow-privileged disallow-hostpath --no-headers 2>&1 \
-    && kubectl get imagevalidatingpolicies.policies.kyverno.io verify-image-signatures --no-headers 2>&1)"
+    && kubectl get imagevalidatingpolicies.policies.kyverno.io verify-signatures-demo-app --no-headers 2>&1)"
   rc=$?
   set -e
   if (( rc == 0 )); then
@@ -366,13 +371,14 @@ run_live_checks() {
   # before Kyverno, so in a `restricted` namespace it answers for the
   # privileged and the hostPath pod.
   local by_kyverno="denied the request: Policy"
-  local unsigned="${by_kyverno} verify-image-signatures failed: .*no signatures found"
+  local unsigned="${by_kyverno} verify-signatures-demo-app failed: .*no signatures found"
   local latest="${by_kyverno} disallow-latest-tag failed"
   run_live_kyverno_dry_run "live: unsigned image denied" "unsigned-image-pod.yaml" "deny" "${unsigned}"
   run_live_kyverno_dry_run "live: signed image accepted" "signed-image-pod.yaml" "allow"
   run_live_kyverno_dry_run "live: privileged pod denied" "privileged-pod.yaml" "deny" \
     "${by_kyverno} disallow-privileged failed|violates PodSecurity .*privileged=true"
   run_live_kyverno_dry_run "live: :latest tag denied" "latest-tag-pod.yaml" "deny" "${latest}"
+  run_live_kyverno_dry_run "live: Deployment with :latest denied" "latest-tag-deployment.yaml" "deny" "${latest}"
   run_live_kyverno_dry_run "live: hostPath mount denied" "hostpath-pod.yaml" "deny" \
     "${by_kyverno} disallow-hostpath failed|violates PodSecurity .*volume type \"hostPath\""
   run_live_kyverno_dry_run "live: compliant pod accepted" "compliant-pod.yaml" "allow"

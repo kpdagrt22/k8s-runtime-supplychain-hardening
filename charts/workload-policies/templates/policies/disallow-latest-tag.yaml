@@ -1,0 +1,36 @@
+{{- $mode := default .Values.mode .Values.policies.disallowLatestTag.mode }}
+{{- if ne $mode "off" }}
+apiVersion: policies.kyverno.io/v1beta1
+kind: ValidatingPolicy
+metadata:
+  name: {{ include "workload-policies.name" (dict "root" . "name" "disallow-latest-tag") }}
+  labels:
+    {{- include "workload-policies.labels" . | nindent 4 }}
+  annotations:
+    policies.kyverno.io/title: Images need a fixed tag
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      An image without a tag, or with the tag "latest", can change at any time.
+      Nobody can tell later which version was running.
+spec:
+  {{- include "workload-policies.actions" (dict "mode" $mode) | nindent 2 }}
+  {{- include "workload-policies.match" (dict "root" .) | nindent 2 }}
+  {{- include "workload-policies.controllers" . | nindent 2 }}
+  variables:
+    - name: images
+      expression: >-
+        (object.spec.containers +
+        object.spec.?initContainers.orValue([]) +
+        object.spec.?ephemeralContainers.orValue([])).map(c, c.image)
+    - name: notFixed
+      expression: >-
+        variables.images.filter(image,
+          image.endsWith(":latest") ||
+          !(image.matches("^.+@sha256:[0-9a-f]{64}$") ||
+            image.matches("^.+:[A-Za-z0-9_][A-Za-z0-9_.-]*$")))
+  validations:
+    - expression: "variables.notFixed.size() == 0"
+      messageExpression: >-
+        "Images need a fixed tag or a digest: " + variables.notFixed.join(", ")
+{{- end }}

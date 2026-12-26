@@ -46,12 +46,13 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/yamllint-venv"
           "$RUNNER_TEMP/yamllint-venv/bin/pip" install --disable-pip-version-check --quiet yamllint==1.38.0
           "$RUNNER_TEMP/yamllint-venv/bin/yamllint" --version
-          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github policies supply-chain sandboxing falco-rules benchmarks tests
+          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github policies supply-chain sandboxing falco-rules benchmarks tests charts/workload-policies/values.yaml
 
       - name: Shell syntax check
         run: |
           for script in \
             scripts/validate-k8s.sh \
+            scripts/test-policies.sh \
             supply-chain/scripts/generate-sbom.sh \
             supply-chain/scripts/scan-image.sh \
             supply-chain/scripts/verify-signature.sh \
@@ -66,7 +67,7 @@ jobs:
       - name: Validate Kyverno values and policy manifests with Helm and kubeconform
         run: bash scripts/validate-k8s.sh
 
-      - name: Install Kyverno CLI v1.20.0 and run policy unit tests
+      - name: Install Kyverno CLI v1.20.0 and test the policies
         run: |
           mkdir -p .ci/bin
           curl -fsSL -o .ci/bin/kyverno-cli.tar.gz \
@@ -74,8 +75,7 @@ jobs:
           echo "06b8f3ca7b5626473be8fb4d343ad54ab84e317142766f72420e7d44b80942e2  .ci/bin/kyverno-cli.tar.gz" | sha256sum -c -
           tar -xzf .ci/bin/kyverno-cli.tar.gz -C .ci/bin kyverno
           .ci/bin/kyverno version
-          .ci/bin/kyverno test policies/tests
-          .ci/bin/kyverno test sandboxing/tests
+          bash scripts/test-policies.sh
 
       - name: Validate Falco custom rules with pinned Falco container
         run: |

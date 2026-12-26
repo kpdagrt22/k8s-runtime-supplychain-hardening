@@ -153,6 +153,23 @@ there was no signed image among the fixtures and the "unsigned" one used a tag
 that did not exist. The policies also did not check debug containers. Both are
 fixed and tested against a real cluster.
 
+**Change, 26 Dec 2026:** the policies are now in a Helm chart,
+[`charts/workload-policies`](../../charts/workload-policies/README.md), instead of
+the four files named above. The reasons:
+
+- The namespaces and this repository were written into each file, so nobody else
+  could use them.
+- The namespaces are now a `namespaceSelector`. The condition above does not work
+  for Deployments: Kyverno copies the rules for them and replaces
+  `object.metadata.?namespace` with the namespace of the pod template, which is
+  empty. So a Deployment with `:latest` was accepted, and only its pods were
+  refused. ([kyverno#17767](https://github.com/kyverno/kyverno/issues/17767))
+- An update that does not change the pods is no longer checked. Otherwise, a
+  workload that is older than the policies could not even get a new label, and an
+  old pod with a finalizer could not be deleted.
+- The signature policy leaves Deployments alone. It writes the digest into what it
+  checks, and Argo CD would see a difference to Git that never goes away.
+
 ### 4. NAT-less EKS mirror guidance
 
 Project 3's VPC has no NAT Gateway; the cluster can pull from ECR via interface

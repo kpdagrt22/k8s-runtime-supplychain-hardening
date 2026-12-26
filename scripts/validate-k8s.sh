@@ -119,12 +119,21 @@ for spec in "${CHARTS[@]}"; do
   run_kubeconform "${KC_ARGS[@]}" "${RENDERED_DIR}/${label}.yaml"
 done
 
+echo "==> Helm lint: charts/workload-policies"
+helm lint --strict "${REPO_ROOT}/charts/workload-policies"
+for name in policies/workload-policies-values.yaml tests/cluster/other-team-values.yaml; do
+  echo "==> kubeconform: charts/workload-policies with ${name}"
+  rendered_file="${RENDERED_DIR}/workload-policies.yaml"
+  helm template workload-policies "${REPO_ROOT}/charts/workload-policies" \
+    --namespace security --values "${REPO_ROOT}/${name}" > "${rendered_file}"
+  run_kubeconform "${KC_ARGS[@]}" "${rendered_file}"
+done
+
 RAW_MANIFESTS=()
 while IFS= read -r manifest; do
   RAW_MANIFESTS+=("${manifest}")
 done < <(
   find \
-    "${REPO_ROOT}/policies/cluster" \
     "${REPO_ROOT}/policies/namespaces" \
     "${REPO_ROOT}/sandboxing" \
     "${REPO_ROOT}/benchmarks" \
@@ -135,6 +144,7 @@ done < <(
 )
 RAW_MANIFESTS+=(
   "${REPO_ROOT}/policies/tests/resources/pods.yaml"
+  "${REPO_ROOT}/policies/tests/resources/controllers.yaml"
   "${REPO_ROOT}/supply-chain/demo-app/kubernetes.yaml"
 )
 

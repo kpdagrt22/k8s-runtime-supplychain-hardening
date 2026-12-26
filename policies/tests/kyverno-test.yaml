@@ -3,12 +3,13 @@ kind: Test
 metadata:
   name: kyverno-test
 policies:
-  - ../cluster/01-disallow-latest-tag.yaml
-  - ../cluster/02-disallow-privileged.yaml
-  - ../cluster/03-disallow-hostpath.yaml
-  - ../cluster/04-verify-image-signatures.yaml
+  # The chart with the settings of this repository, written by
+  # scripts/test-policies.sh.
+  - rendered/policies.yaml
 resources:
   - resources/pods.yaml
+  - resources/controllers.yaml
+variables: values.yaml
 results:
   # policy 01: disallow-latest-tag
   - isValidatingPolicy: true
@@ -82,11 +83,11 @@ results:
       - bad-hostpath-pod
     result: fail
 
-  # policy 04: verify-image-signatures (images outside the scope are not checked;
-  # in scope, the signed image passes and the unsigned one is rejected)
+  # policy 04: verify-signatures-demo-app (images outside the scope are not
+  # checked; in scope, the signed image passes and the unsigned one is rejected)
   - isImageValidatingPolicy: true
     kind: Pod
-    policy: verify-image-signatures
+    policy: verify-signatures-demo-app
     resources:
       - good-pinned-pod
       - good-sandboxed-pod
@@ -101,8 +102,42 @@ results:
     result: pass
   - isImageValidatingPolicy: true
     kind: Pod
-    policy: verify-image-signatures
+    policy: verify-signatures-demo-app
     resources:
       - unsigned-in-scope-pod
       - unsigned-sandboxed-pod
+    result: fail
+
+  # Whatever creates pods is checked in the same way, so that `kubectl apply`
+  # already fails.
+  - isValidatingPolicy: true
+    kind: Deployment
+    policy: disallow-latest-tag
+    resources:
+      - bad-latest-deployment
+    result: fail
+  - isValidatingPolicy: true
+    kind: Deployment
+    policy: disallow-latest-tag
+    resources:
+      - good-deployment
+      - bad-privileged-deployment
+    result: pass
+  - isValidatingPolicy: true
+    kind: Deployment
+    policy: disallow-privileged
+    resources:
+      - bad-privileged-deployment
+    result: fail
+  - isValidatingPolicy: true
+    kind: Deployment
+    policy: disallow-hostpath
+    resources:
+      - bad-privileged-deployment
+    result: fail
+  - isValidatingPolicy: true
+    kind: CronJob
+    policy: disallow-latest-tag
+    resources:
+      - bad-untagged-cronjob
     result: fail

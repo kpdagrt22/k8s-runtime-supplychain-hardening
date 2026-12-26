@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: good-deployment
+  namespace: apps
+spec:
+  selector:
+    matchLabels:
+      app: good
+  template:
+    metadata:
+      labels:
+        app: good
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bad-latest-deployment
+  namespace: apps
+spec:
+  selector:
+    matchLabels:
+      app: bad-latest
+  template:
+    metadata:
+      labels:
+        app: bad-latest
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:latest
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bad-privileged-deployment
+  namespace: apps
+spec:
+  selector:
+    matchLabels:
+      app: bad-privileged
+  template:
+    metadata:
+      labels:
+        app: bad-privileged
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          securityContext:
+            privileged: true
+      volumes:
+        - name: node
+          hostPath:
+            path: /
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bad-untagged-cronjob
+  namespace: apps
+spec:
+  schedule: "0 0 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: app
+              image: registry.k8s.io/pause

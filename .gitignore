@@ -32,3 +32,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# The policies, written by scripts/test-policies.sh
+/policies/tests/rendered/

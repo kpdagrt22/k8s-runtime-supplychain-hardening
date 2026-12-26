@@ -45,18 +45,19 @@ Offline checks performed by the harness:
    (intentionally outside the repo root Checkov scope via the existing
    `policies/tests` skip path):
    - `unsigned-image-pod.yaml` (a real in-scope GHCR image without a
-     signature) → rejected by `verify-image-signatures`
+     signature) → rejected by `verify-signatures-demo-app`
      (`ImageValidatingPolicy`) with "no signatures found".
    - `signed-image-pod.yaml` (a real in-scope GHCR image, signed by the
      supply-chain workflow) → accepted by all four policies.
    - `privileged-pod.yaml` (`securityContext.privileged: true`) → rejected by
      `disallow-privileged`.
-   - `latest-tag-pod.yaml` (`:latest`) → rejected by `disallow-latest-tag`.
+   - `latest-tag-pod.yaml` and `latest-tag-deployment.yaml` (`:latest`) →
+     rejected by `disallow-latest-tag`.
    - `hostpath-pod.yaml` (`hostPath` volume) → rejected by `disallow-hostpath`.
    - `compliant-pod.yaml` (pinned image, restricted security context) →
      accepted by all four policies.
-3. **Kyverno unit tests:** `kyverno test policies/tests` (48 assertions) and
-   `kyverno test sandboxing/tests` (3 assertions).
+3. **Kyverno unit tests:** `kyverno test policies/tests` and
+   `kyverno test sandboxing/tests`.
 4. **Falco rule validation:** pinned container
    `falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e`
    runs `/usr/bin/falco --validate` on:
@@ -79,12 +80,12 @@ that the components work together. It:
 - Performs read-only checks:
   - Kyverno `ValidatingPolicy` objects `disallow-latest-tag`,
     `disallow-privileged`, `disallow-hostpath` and `ImageValidatingPolicy`
-    `verify-image-signatures` exist.
+    `verify-signatures-demo-app` exist.
   - `security/falco` DaemonSet and `security/falco-mcp-runtime-rules`
     ConfigMap exist.
   - `security` `ClusterComplianceReport/eks-cis-1.4` exists (Trivy Operator).
   - `RuntimeClass/gvisor` handler is `runsc`.
-- Runs `kubectl apply --dry-run=server` on the six red-team fixtures: four
+- Runs `kubectl apply --dry-run=server` on the seven red-team fixtures: five
   negative manifests must be denied, and `compliant-pod.yaml` and
   `signed-image-pod.yaml` must be accepted. Each denial must give the expected
   reason, so a webhook that is down or too slow does not count. In a

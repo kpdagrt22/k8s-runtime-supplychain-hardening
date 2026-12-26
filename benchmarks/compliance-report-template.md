@@ -75,14 +75,14 @@ kubectl -n security get vulnerabilityreports,configauditreports,rbacassessmentre
 
 ## 5. Admission Policy Compliance (Kyverno `v1.20.0`)
 
-Policies in `policies/cluster/`: `disallow-latest-tag`, `disallow-privileged`, `disallow-hostpath`, `verify-image-signatures` (keyless Cosign + Rekor). Namespace baseline: `mcp-sandboxed` restricted PSA.
+Policies in `charts/workload-policies`: `disallow-latest-tag`, `disallow-privileged`, `disallow-hostpath`, `verify-signatures-demo-app` (keyless Cosign + Rekor). Namespace baseline: `mcp-sandboxed` restricted PSA.
 
 | Policy | Evaluated resources | Pass | Fail | Exceptions | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `disallow-latest-tag` | `<n>` | `<n>` | `<n>` | `<none>` | Scoped to `apps` + `mcp-sandboxed` |
 | `disallow-privileged` | `<n>` | `<n>` | `<n>` | `<none>` | `privileged`, host namespaces, hostPort |
 | `disallow-hostpath` | `<n>` | `<n>` | `<n>` | `<none>` | |
-| `verify-image-signatures` | `<n>` | `<n>` | `<n>` | `<none>` | GitHub OIDC identity + Rekor threshold verified for `ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening*` |
+| `verify-signatures-demo-app` | `<n>` | `<n>` | `<n>` | `<none>` | GitHub OIDC identity + Rekor threshold verified for `ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening*` |
 
 Include signed image digest(s) verified (for example the live `main` supply-chain build) and note any NAT-less ECR mirror policy overlay.
 

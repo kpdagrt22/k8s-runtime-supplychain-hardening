@@ -1,0 +1,67 @@
+# What the policies do with a pod that breaks a rule:
+#   report  let it start, and write it into a report
+#   block   refuse it
+#   off     do not install the policy
+# This is the default for all policies. Each policy can have its own mode.
+mode: report
+
+# The namespaces to check. An empty list means all namespaces except the ones in
+# excludedNamespaces.
+namespaces: []
+excludedNamespaces:
+  - kube-system
+  - kube-public
+  - kube-node-lease
+  - kyverno
+
+# Or select the namespaces by label. This replaces both lists above.
+# Example:
+#   matchLabels:
+#     environment: production
+namespaceSelector: {}
+
+# Added to the name of each policy. Use it to install this chart twice, for
+# example to block in production and only report everywhere else.
+nameSuffix: ""
+
+policies:
+  # Every image needs a fixed tag or a digest.
+  disallowLatestTag:
+    mode: ""
+
+  # No privileged containers, no host namespaces, no host ports.
+  disallowPrivileged:
+    mode: ""
+
+  # No volumes from the file system of the node.
+  disallowHostPath:
+    mode: ""
+
+  # Your images need a signature from somebody you trust. Images that are not
+  # listed here are not checked.
+  verifySignatures:
+    mode: ""
+    # Each entry becomes one policy. An image needs a valid signature from one of
+    # the signers of its entry. Example:
+    #
+    #   - name: our-apps
+    #     images:
+    #       - ghcr.io/acme/*
+    #     signers:
+    #       # A GitHub workflow, signed without a key. Several refs are possible,
+    #       # and "*" matches any text.
+    #       - github:
+    #           workflow: acme/build/.github/workflows/release.yml
+    #           refs: [refs/heads/main, refs/tags/v*]
+    #       # Any other identity, signed without a key.
+    #       - identity:
+    #           issuer: https://accounts.google.com
+    #           subject: builder@acme.iam.gserviceaccount.com
+    #       # A public key. Set transparencyLog to false if you do not write your
+    #       # signatures into the public log (rekor.sigstore.dev).
+    #       - publicKey: |
+    #           -----BEGIN PUBLIC KEY-----
+    #           ...
+    #           -----END PUBLIC KEY-----
+    #         transparencyLog: true
+    images: []

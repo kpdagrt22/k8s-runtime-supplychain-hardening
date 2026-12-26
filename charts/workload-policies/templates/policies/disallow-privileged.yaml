@@ -1,0 +1,45 @@
+{{- $mode := default .Values.mode .Values.policies.disallowPrivileged.mode }}
+{{- if ne $mode "off" }}
+apiVersion: policies.kyverno.io/v1beta1
+kind: ValidatingPolicy
+metadata:
+  name: {{ include "workload-policies.name" (dict "root" . "name" "disallow-privileged") }}
+  labels:
+    {{- include "workload-policies.labels" . | nindent 4 }}
+  annotations:
+    policies.kyverno.io/title: No access to the node
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      A privileged container, or one in the process, network or IPC namespace of
+      the node, can take over the node and all pods on it.
+spec:
+  {{- include "workload-policies.actions" (dict "mode" $mode) | nindent 2 }}
+  {{- include "workload-policies.match" (dict "root" .) | nindent 2 }}
+  {{- include "workload-policies.controllers" . | nindent 2 }}
+  variables:
+    - name: containers
+      expression: >-
+        object.spec.containers +
+        object.spec.?initContainers.orValue([]) +
+        object.spec.?ephemeralContainers.orValue([])
+    - name: privileged
+      expression: >-
+        variables.containers.filter(c, c.?securityContext.?privileged.orValue(false))
+    - name: hostPorts
+      expression: >-
+        variables.containers.filter(c,
+          c.?ports.orValue([]).exists(port, port.?hostPort.orValue(0) != 0))
+  validations:
+    - expression: >-
+        !object.spec.?hostPID.orValue(false) &&
+        !object.spec.?hostIPC.orValue(false) &&
+        !object.spec.?hostNetwork.orValue(false)
+      message: hostPID, hostIPC and hostNetwork are not allowed.
+    - expression: "variables.privileged.size() == 0"
+      messageExpression: >-
+        "Privileged containers are not allowed: " + variables.privileged.map(c, c.name).join(", ")
+    - expression: "variables.hostPorts.size() == 0"
+      messageExpression: >-
+        "Containers cannot use a port of the node (hostPort): " + variables.hostPorts.map(c, c.name).join(", ")
+{{- end }}

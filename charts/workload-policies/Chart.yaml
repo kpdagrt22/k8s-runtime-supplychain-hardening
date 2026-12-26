@@ -1,0 +1,14 @@
+apiVersion: v2
+name: workload-policies
+description: Kyverno policies for pods. They report first and block when you say so.
+type: application
+version: 0.1.0
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening
+sources:
+  - https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening
+keywords:
+  - kyverno
+  - policy
+  - security
+  - cosign

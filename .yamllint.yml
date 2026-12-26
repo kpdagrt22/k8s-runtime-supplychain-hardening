@@ -1,6 +1,8 @@
 ---
 extends: default
 
+ignore: /policies/tests/rendered/
+
 rules:
   document-start: disable
   line-length:

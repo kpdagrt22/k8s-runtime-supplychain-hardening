@@ -1,0 +1,13 @@
+# The policies also look at debug containers. Without this, Kyverno says that they
+# are not ready, because its reports controller cannot read these.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "workload-policies.name" (dict "root" . "name" "workload-policies-reports") }}
+  labels:
+    {{- include "workload-policies.labels" . | nindent 4 }}
+    rbac.kyverno.io/aggregate-to-reports-controller: "true"
+rules:
+  - apiGroups: [""]
+    resources: ["pods/ephemeralcontainers"]
+    verbs: ["get", "list", "watch"]
