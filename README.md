@@ -101,7 +101,7 @@ A policy looks at a pod when it starts. The sandbox limits what the pod can do a
 
 | Test | What it shows |
 | --- | --- |
-| [`tests/cluster/run.sh`](tests/cluster/run.sh), in a real cluster (k3s 1.36) | Old workloads survive the switch to blocking, and the list of what would break is right. Attacks are refused or raise an alert. The sandbox cannot reach the metadata service or the Kubernetes API. If Kyverno crashes, other namespaces do not notice. |
+| [`tests/cluster/run.sh`](tests/cluster/run.sh), in a real cluster (k3s). With every change on Kubernetes 1.36 and Kyverno 1.20, and [each week](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/actions/workflows/versions.yml) also on 1.35, on 1.37 and with the newest Kyverno | Old workloads survive the switch to blocking, and the list of what would break is right. Attacks are refused or raise an alert. The sandbox cannot reach the metadata service or the Kubernetes API. If Kyverno crashes, other namespaces do not notice. |
 | [`scripts/test-policies.sh`](scripts/test-policies.sh), without a cluster | Each rule accepts and refuses the right pods, and the chart refuses wrong settings |
 | [`falco-rules/tests/detect.sh`](falco-rules/tests/detect.sh), on a real kernel | The rules raise the alerts they promise, and none for what you listed as normal |
 | [`tests/readme.sh`](tests/readme.sh) | Every command on this page works |

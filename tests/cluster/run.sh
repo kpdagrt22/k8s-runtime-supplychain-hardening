@@ -4,6 +4,8 @@
 #
 # Only for an empty throwaway cluster, such as the one from start-k3s.sh. The
 # nodes need gVisor, and something must listen on 169.254.169.254:80.
+#
+# With KYVERNO_CHART=newest, it takes the newest release of Kyverno.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -64,7 +66,11 @@ kubectl -n legacy wait --for=condition=Ready pod --all --timeout=3m
 step "Install Kyverno and the policies"
 kubectl apply -f benchmarks/security-namespace.yaml
 helm repo add kyverno https://kyverno.github.io/kyverno >/dev/null
-helm upgrade --install kyverno kyverno/kyverno --version 3.10.0 \
+kyverno_version=(--version "${KYVERNO_CHART:-3.10.0}")
+if [[ "${KYVERNO_CHART:-}" == newest ]]; then
+  kyverno_version=()
+fi
+helm upgrade --install kyverno kyverno/kyverno "${kyverno_version[@]}" \
   --namespace security --values policies/kyverno-values.yaml \
   --wait --timeout 5m >/dev/null
 kubectl apply -f policies/namespaces/restricted-baseline.yaml
@@ -74,6 +80,8 @@ helm upgrade --install workload-policies charts/workload-policies \
   --values tests/cluster/values.yaml \
   --set 'namespaces={apps,mcp-sandboxed,legacy}' --set mode=report
 policies_ready
+kubectl version | grep Server
+helm list --namespace security --filter kyverno
 
 step "See what would break"
 check "nothing is refused yet" starts legacy mirror.gcr.io/library/busybox
