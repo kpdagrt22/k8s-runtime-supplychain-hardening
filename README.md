@@ -72,13 +72,15 @@ This only reports, and blocks nothing. You need `helm`, `kubectl`, `jq` and Kyve
 helm repo add kyverno https://kyverno.github.io/kyverno
 helm upgrade --install kyverno kyverno/kyverno --version 3.10.0 \
   --namespace kyverno --create-namespace --wait --timeout 10m
-helm upgrade --install workload-policies charts/workload-policies --namespace kyverno
+helm upgrade --install workload-policies oci://ghcr.io/kpdagrt22/charts/workload-policies \
+  --version 0.1.0 --namespace kyverno
 ```
 
 After about a minute, see what would break:
 
 ```bash
-bash scripts/what-would-break.sh
+curl -fsSLO https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/releases/download/v0.1.0/what-would-break.sh
+bash what-would-break.sh
 ```
 
 [From reporting to blocking](docs/from-reporting-to-blocking.md) has the next steps, and the way back if something goes wrong. To check your images as well, list your registries and who signs: [settings of the chart](charts/workload-policies/README.md#settings).

@@ -8,7 +8,8 @@ cluster ([`tests/cluster/run.sh`](../tests/cluster/run.sh)).
 ## 1. Install, and only report
 
 ```bash
-helm upgrade --install workload-policies charts/workload-policies --namespace kyverno
+helm upgrade --install workload-policies oci://ghcr.io/kpdagrt22/charts/workload-policies \
+  --version 0.1.0 --namespace kyverno
 ```
 
 Nothing is refused. Whoever applies a manifest that breaks a rule gets a warning:
@@ -24,7 +25,8 @@ deployment.apps/shop created
 This command only reads. It needs `kubectl` and `jq`:
 
 ```console
-$ bash scripts/what-would-break.sh --owner-label team
+$ curl -fsSLO https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/releases/download/v0.1.0/what-would-break.sh
+$ bash what-would-break.sh --owner-label team
 NAMESPACE  WORKLOAD              PODS  OWNER     POLICY               WHY
 legacy     CronJob/once-a-year   0     shop      disallow-latest-tag  Images need a fixed tag or a digest: registry.k8s.io/pause
 legacy     DaemonSet/node-files  1     shop      disallow-hostpath    hostPath volumes are not allowed: logs

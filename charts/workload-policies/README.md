@@ -30,7 +30,8 @@ you don't need this chart. Kubernetes can enforce them without Kyverno.
 You need Kyverno 1.20 (chart `3.10.0`). The tests run with this version.
 
 ```bash
-helm upgrade --install workload-policies charts/workload-policies --namespace kyverno
+helm upgrade --install workload-policies oci://ghcr.io/kpdagrt22/charts/workload-policies \
+  --version 0.1.0 --namespace kyverno
 ```
 
 This reports on all namespaces except the ones in `excludedNamespaces`.
@@ -38,7 +39,8 @@ This reports on all namespaces except the ones in `excludedNamespaces`.
 minute, this shows which workloads would not start again if the policies blocked:
 
 ```bash
-bash scripts/what-would-break.sh
+curl -fsSLO https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/releases/download/v0.1.0/what-would-break.sh
+bash what-would-break.sh
 ```
 
 [From reporting to blocking](../../docs/from-reporting-to-blocking.md) has the next
