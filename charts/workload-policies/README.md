@@ -120,7 +120,9 @@ policies:
 
 Now nobody can start an image that was built on a laptop, from a branch that nobody
 reviewed, or by another workflow. If many repositories share one workflow, name that
-one, and its own branches or tags in `workflowRefs`.
+one, and its own branches or tags in `workflowRefs`. No workflow yet?
+[Ours](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/blob/main/supply-chain/README.md)
+builds, scans and signs, for any repository.
 
 The workflow itself writes the record. So whoever can change the workflow on one of
 these branches can write what they want. Protect the branches and tags in `refs`.

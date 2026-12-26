@@ -64,57 +64,33 @@ with the approved Kyverno version. If Architect prefers the legacy object
 shapes, the alternative is downgrading Kyverno to the last release supporting
 legacy execution; that would change the approved version pin.
 
-### 2. Keyless Cosign/Rekor trust boundary and supply-chain workflow
+### 2. One build workflow for all repositories, signed without a key
 
-`.github/workflows/supply-chain.yml` is both triggered (PRs, `main`, `v*` tags,
-manual) and reusable (`workflow_call`):
+*Changed on 27 December 2026. Before, the workflow only built the demo image.*
 
-- **Pinned actions (40-char SHAs):** `actions/checkout@3d3c42e5...` (v7.0.1),
-  `docker/setup-buildx-action@f87e5991...` (v4.4.1),
-  `docker/build-push-action@c3c9e263...` (v7.4.0),
-  `anchore/sbom-action@dfcb83b9...` (v0.24.4),
-  `actions/upload-artifact@cf430e03...` (v7.0.2),
-  `aquasecurity/trivy-action@ed142fd0...` (v0.36.0),
-  `docker/login-action@8aa5831f...` (v4.8.0),
-  `sigstore/cosign-installer@881c63bd...` (v4.1.4).
-- **Explicit tool pins:** Syft `v1.58.0` (`syft-version`), Trivy `v0.77.0`
-  (`version`, overriding the action default `v0.70.0`), Cosign `v3.1.7`
-  (`cosign-release`, overriding the action default `v3.1.5`).
-- **Least privilege:** workflow-level `contents: read`. The
-  `build-and-scan` job has `contents: read` + `packages: write` (only needed
-  to push the scanned image on trusted refs). The `sign-and-verify` job is the
-  only job with `id-token: write`, has no build/scan steps, and runs only on
-  trusted `main`/`v*` refs after scans pass. PR builds and untrusted refs run
-  build + Syft + Trivy without pushing or signing.
-- **Image:** `supply-chain/demo-app/` is a dependency-free Go 1.27 service
-  running as `65532:65532` from digest-pinned
-  `gcr.io/distroless/static-debian12:nonroot`, exposing `8080` with `/healthz`
-  and `/readyz`. The builder `golang:1.27.5-bookworm` is also digest-pinned and
-  runs `go test ./...` during image build. The workflow builds locally with
-  `load: true`, scans the local image, and only pushes to
-  `ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:<commit-sha>`
-  after the CRITICAL gates pass.
-- **SBOM:** Syft produces `sbom/demo-app.spdx.json` (SPDX JSON), uploaded as
-  the `demo-app-spdx-sbom` artifact.
-- **Trivy CRITICAL gate:** both `scan-type: image` and `scan-type: config`
-  (`scan-ref: .`) run with `severity: CRITICAL`, `exit-code: 1`,
-  `ignore-unfixed: false`, pinned `version: v0.77.0`. Any CRITICAL finding
-  blocks the workflow.
-- **Signing and transparency log:** trusted pushes run `cosign sign --yes
-  <image@digest>` using GitHub OIDC (no long-lived signing key), followed
-  immediately by `cosign verify --certificate-identity <exact workflow
-  identity> --certificate-oidc-issuer https://token.actions.githubusercontent.com
-  --rekor-threshold 1 <image@digest>`. The `sign-and-verify` job logs in to
-  GHCR with `GITHUB_TOKEN` (`docker/login-action` pinned `8aa5831f...`) before
-  signing because Cosign uses the Docker credential store to push the
-  signature OCI layer; jobs run on separate runners, so the build job's login
-  does not carry over. Identity is exact (not regexp): `refs/heads/main`
-  for `main`, or `refs/tags/<tag>` for tags. Rekor transparency log verification
-  is not ignored.
-- **Reference manifest:** `supply-chain/demo-app/kubernetes.yaml` is a hardened
-  Deployment/Service/NetworkPolicy in `apps` for static scanning. Checkov
-  `CKV_K8S_43` is skipped inline with rationale: Kyverno mutates the signed tag
-  to the verified digest at admission; no fake digest is committed.
+`.github/workflows/build-image.yml` is a reusable workflow. GitHub's identity
+token says which workflow asks for a signature, so there is no key to store or to
+lose, and Rekor keeps a public log of each signature.
+
+- **Two jobs.** The first one runs the Dockerfile and has no `id-token: write`, so
+  code from the build cannot sign. The second one signs, and runs nothing from the
+  caller.
+- **The image goes into a folder first,** as an OCI layout. Syft and Trivy read it
+  there, and `skopeo copy --preserve-digests` pushes the same bytes. Before, the
+  image was scanned in Docker, pushed, and got its digest only then.
+- **One folder for each platform.** Trivy 0.77.0 ignores `--platform` for an image in
+  a folder and takes the first one, so it would scan amd64 twice.
+- **Three signed records:** the origin with `actions/attest-build-provenance`, which
+  the policy `verifyOrigin` and `gh attestation verify` read, a Cosign signature
+  for `verifySignatures`, and an SBOM for each platform.
+- **`verifyOrigin` is the right policy for a shared workflow.** The certificate names
+  the workflow, not the caller. A policy that only checks the signature would accept
+  an image from any repository that uses the workflow.
+- **Only `ghcr.io`,** because `GITHUB_TOKEN` is enough there.
+- All actions are pinned to a commit, Trivy and Syft to a digest.
+
+`supply-chain.yml` builds the demo image with it, and then checks the result like a
+user would.
 
 ### 3. Policy scope and restricted Pod Security baseline
 
