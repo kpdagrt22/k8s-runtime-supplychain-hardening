@@ -1,0 +1,86 @@
+name: Release
+
+# Pushing a version tag publishes the policies as a Helm chart and prepares a draft
+# release. A person checks the draft and publishes it.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      CHART: charts/workload-policies
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag and write the release notes
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tag is not on main"; exit 1; }
+          grep -qx "version: ${VERSION#v}" "$CHART/Chart.yaml" || { echo "$CHART has another version"; exit 1; }
+          awk -v heading="## ${VERSION#v}" '$0 == heading {found = 1; next} /^## / {found = 0} found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md" || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      - name: Collect the files
+        run: |
+          mkdir dist
+          helm package "$CHART" --destination dist
+          cp scripts/what-would-break.sh dist/
+          cp falco-rules/rules.yaml dist/falco-rules.yaml
+          cp falco-rules/values.yaml dist/falco-values.yaml
+          cp falco-rules/alerts-slack.yaml dist/falco-alerts-slack.yaml
+          (cd dist && sha256sum -- * > checksums.txt && cat checksums.txt)
+
+      - name: Attest the files
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt
+
+      - name: Log in to the container registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the Helm chart
+        id: chart
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          helm push dist/workload-policies-*.tgz "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts" 2>&1 | tee "$RUNNER_TEMP/push.txt"
+          echo "digest=$(awk '$1 == "Digest:" {print $2}' "$RUNNER_TEMP/push.txt")" >> "$GITHUB_OUTPUT"
+
+      - name: Attest the Helm chart
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/charts/workload-policies
+          subject-digest: ${{ steps.chart.outputs.digest }}
+          push-to-registry: true
+
+      - name: Prepare the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" dist/* \
+            --draft --verify-tag --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
