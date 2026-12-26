@@ -1,0 +1,29 @@
+# Runs before the policies are installed, and breaks one of them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: old
+  namespace: apps
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: old
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: old
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:latest
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

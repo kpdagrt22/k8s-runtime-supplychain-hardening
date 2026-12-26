@@ -11,7 +11,7 @@ and tool workloads on the Project 3 EKS `1.36` / AL2023 platform.
 | `eks-al2023/` | AL2023 containerd 2.x (`version = 3`) runtime handler config, nodeadm drop-in, and pinned gVisor installer |
 | `mcp-agent-pod.yaml` | Hardened untrusted MCP agent pod using `runtimeClassName: gvisor`, `65532:65532`, read-only rootfs, drop ALL, RuntimeDefault seccomp, no SA token, Karpenter workload toleration |
 | `networkpolicy.yaml` | Default-deny ingress/egress in `mcp-sandboxed` with explicit DNS, gateway Service, and kubelet-probe allows; IMDS `169.254.169.254` is never allowlisted |
-| `tests/kyverno-test.yaml` | Kyverno `ValidatingPolicy` suite test proving `mcp-agent-pod.yaml` passes latest-tag, privileged, and hostPath policies |
+| `tests/kyverno-test.yaml` | Test that `mcp-agent-pod.yaml` passes all policies |
 
 ## gVisor version and AL2023 install
 
@@ -60,25 +60,15 @@ kubectl get runtimeclass gvisor -o yaml
 
 ## Kyverno policy verification
 
-`mcp-agent-pod.yaml` is tested against the three Project 4 `ValidatingPolicy`
-objects (latest-tag, privileged, hostPath):
+`mcp-agent-pod.yaml` is tested against all four policies of
+[`charts/workload-policies`](../charts/workload-policies/README.md):
 
 ```bash
-kyverno test sandboxing/tests
-# or apply directly:
-kyverno apply policies/cluster/01-disallow-latest-tag.yaml \
-  policies/cluster/02-disallow-privileged.yaml \
-  policies/cluster/03-disallow-hostpath.yaml \
-  --resource sandboxing/mcp-agent-pod.yaml
+bash scripts/test-policies.sh
 ```
 
-Current result: **3 tests passed, 0 failed**. The pod uses the live signed demo
-image digest as an admitted fixture; replace it with the operator's signed
-untrusted MCP agent image digest in real deployments. The `ImageValidatingPolicy`
-verification for the GHCR repository scope is exercised by the supply-chain
-workflow `cosign verify` step and live admission when registry/Rekor
-reachability is available; NAT-less clusters should align the policy and pod
-image reference with an ECR mirror.
+The pod uses the signed demo image. Replace it with the signed image of your
+agent, and add its builder to `policies/workload-policies-values.yaml`.
 
 ## EKS 1.36 Nitro Sandbox note
 

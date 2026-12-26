@@ -3,11 +3,12 @@ kind: Test
 metadata:
   name: sandboxed-mcp-agent-validating-policies
 policies:
-  - ../../policies/cluster/01-disallow-latest-tag.yaml
-  - ../../policies/cluster/02-disallow-privileged.yaml
-  - ../../policies/cluster/03-disallow-hostpath.yaml
+  # The chart with the settings of this repository, written by
+  # scripts/test-policies.sh.
+  - ../../policies/tests/rendered/policies.yaml
 resources:
   - ../mcp-agent-pod.yaml
+variables: ../../policies/tests/values.yaml
 results:
   - isValidatingPolicy: true
     kind: Pod
@@ -24,6 +25,12 @@ results:
   - isValidatingPolicy: true
     kind: Pod
     policy: disallow-hostpath
+    resources:
+      - mcp-agent-sandboxed
+    result: pass
+  - isImageValidatingPolicy: true
+    kind: Pod
+    policy: verify-signatures-demo-app
     resources:
       - mcp-agent-sandboxed
     result: pass

@@ -1,0 +1,20 @@
+# The settings of this repository for the chart charts/workload-policies.
+mode: block
+
+namespaces:
+  - apps
+  - mcp-sandboxed
+
+policies:
+  verifySignatures:
+    images:
+      # Built and signed by .github/workflows/supply-chain.yml.
+      - name: demo-app
+        images:
+          - ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening*
+        signers:
+          - github:
+              workflow: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/supply-chain.yml
+              refs:
+                - refs/heads/main
+                - refs/tags/v*

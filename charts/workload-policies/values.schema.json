@@ -1,0 +1,103 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": { "type": "object" },
+    "mode": { "enum": ["report", "block", "off"] },
+    "namespaces": { "$ref": "#/definitions/names" },
+    "excludedNamespaces": { "$ref": "#/definitions/names" },
+    "namespaceSelector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "matchLabels": { "type": "object", "additionalProperties": { "type": "string" } },
+        "matchExpressions": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "nameSuffix": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?)?$" },
+    "policies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "disallowLatestTag": { "$ref": "#/definitions/policy" },
+        "disallowPrivileged": { "$ref": "#/definitions/policy" },
+        "disallowHostPath": { "$ref": "#/definitions/policy" },
+        "verifySignatures": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "$ref": "#/definitions/policyMode" },
+            "images": { "type": "array", "items": { "$ref": "#/definitions/signedImages" } }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "names": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+    "policyMode": { "enum": ["", "report", "block", "off"] },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "mode": { "$ref": "#/definitions/policyMode" } }
+    },
+    "signedImages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "images", "signers"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" },
+        "images": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "signers": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/signer" } }
+      }
+    },
+    "signer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["github"],
+          "properties": {
+            "github": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["workflow", "refs"],
+              "properties": {
+                "workflow": { "type": "string", "pattern": "^[^/*]+/[^/*]+/\\.github/workflows/[^/*@]+$" },
+                "refs": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^refs/" } }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["identity"],
+          "properties": {
+            "identity": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["issuer"],
+              "properties": {
+                "issuer": { "type": "string", "minLength": 1 },
+                "subject": { "type": "string", "minLength": 1 },
+                "subjectRegExp": { "type": "string", "minLength": 1 }
+              },
+              "oneOf": [{ "required": ["subject"] }, { "required": ["subjectRegExp"] }]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["publicKey"],
+          "properties": {
+            "publicKey": { "type": "string", "pattern": "^-----BEGIN PUBLIC KEY-----" },
+            "transparencyLog": { "type": "boolean" }
+          }
+        }
+      ]
+    }
+  }
+}

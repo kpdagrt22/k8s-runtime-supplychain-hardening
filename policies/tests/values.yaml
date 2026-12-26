@@ -1,0 +1,16 @@
+# The Kyverno command line tool has no cluster to ask for the labels of a
+# namespace. Kubernetes sets this label on every namespace.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Value
+metadata:
+  name: namespaces
+namespaceSelector:
+  - name: apps
+    labels:
+      kubernetes.io/metadata.name: apps
+  - name: mcp-sandboxed
+    labels:
+      kubernetes.io/metadata.name: mcp-sandboxed
+  - name: elsewhere
+    labels:
+      kubernetes.io/metadata.name: elsewhere

@@ -1,0 +1,86 @@
+{{- $root := . }}
+{{- $settings := .Values.policies.verifySignatures }}
+{{- $mode := default .Values.mode $settings.mode }}
+{{- if ne $mode "off" }}
+{{- range $entry := $settings.images }}
+{{- /* One attestor for each identity. Kyverno 1.20 refuses every image when an
+attestor has more ("multiple identities are not supported at this time"). */}}
+{{- $log := dict "url" "https://rekor.sigstore.dev" "insecureIgnoreTlog" false }}
+{{- $attestors := list }}
+{{- range $signer := $entry.signers }}
+{{- with $signer.github }}
+{{- $workflow := printf "https://github.com/%s@" .workflow }}
+{{- range .refs }}
+{{- $identity := dict "issuer" "https://token.actions.githubusercontent.com" }}
+{{- if contains "*" . }}
+{{- $ref := regexQuoteMeta . | replace "\\*" ".*" }}
+{{- $_ := set $identity "subjectRegExp" (printf "^%s%s$" (regexQuoteMeta $workflow) $ref) }}
+{{- else }}
+{{- $_ := set $identity "subject" (printf "%s%s" $workflow .) }}
+{{- end }}
+{{- $attestors = append $attestors (dict "keyless" (dict "identities" (list $identity)) "ctlog" $log) }}
+{{- end }}
+{{- end }}
+{{- with $signer.identity }}
+{{- $attestors = append $attestors (dict "keyless" (dict "identities" (list .)) "ctlog" $log) }}
+{{- end }}
+{{- with $signer.publicKey }}
+{{- $attestors = append $attestors (dict "key" (dict "data" .) "ctlog" (merge (dict "insecureIgnoreTlog" (eq $signer.transparencyLog false)) $log)) }}
+{{- end }}
+{{- end }}
+---
+apiVersion: policies.kyverno.io/v1beta1
+kind: ImageValidatingPolicy
+metadata:
+  name: {{ include "workload-policies.name" (dict "root" $root "name" (printf "verify-signatures-%s" $entry.name)) }}
+  labels:
+    {{- include "workload-policies.labels" $root | nindent 4 }}
+  annotations:
+    policies.kyverno.io/title: Images need a signature
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: critical
+    policies.kyverno.io/description: >-
+      The signature shows that an image comes from a builder you trust and was not
+      changed since.
+spec:
+  {{- include "workload-policies.actions" (dict "mode" $mode) | nindent 2 }}
+  # The first check of an image asks its registry and the public log of
+  # signatures. That can take longer than the default limit of 10 seconds.
+  webhookConfiguration:
+    timeoutSeconds: 30
+  validationConfigurations:
+    required: true
+    # Replace the tag with the digest that was checked. Otherwise somebody could
+    # move the tag to another image after the check.
+    mutateDigest: {{ eq $mode "block" }}
+    verifyDigest: {{ eq $mode "block" }}
+  {{- include "workload-policies.match" (dict "root" $root) | nindent 2 }}
+  # Pods only. Otherwise Kyverno would write the digest into the Deployment, and
+  # Argo CD or Flux would see a difference to Git that never goes away.
+  autogen:
+    podControllers:
+      controllers: []
+  matchImageReferences:
+    {{- range $entry.images }}
+    - glob: {{ . | quote }}
+    {{- end }}
+  images:
+    - name: all
+      expression: >-
+        (object.spec.containers +
+        object.spec.?initContainers.orValue([]) +
+        object.spec.?ephemeralContainers.orValue([])).map(c, c.image)
+  attestors:
+    {{- range $i, $attestor := $attestors }}
+    - name: signer{{ $i }}
+      cosign:
+        {{- toYaml $attestor | nindent 8 }}
+    {{- end }}
+  validations:
+    - expression: >-
+        images.all.map(image, verifyImageSignatures(image, [
+        {{- range $i, $_ := $attestors }}{{ if $i }}, {{ end }}attestors.signer{{ $i }}{{ end -}}
+        ])).all(valid, valid > 0)
+      message: {{ printf "Images from %s need a signature from a trusted signer" (join ", " $entry.images) | quote }}
+{{- end }}
+{{- end }}

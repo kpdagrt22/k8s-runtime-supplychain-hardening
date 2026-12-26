@@ -8,7 +8,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-for namespace in security apps mcp-sandboxed; do
+for namespace in security apps mcp-sandboxed other-team; do
   if kubectl get namespace "${namespace}" >/dev/null 2>&1; then
     echo "error: namespace ${namespace} already exists; use an empty throwaway cluster" >&2
     exit 1
@@ -17,6 +17,17 @@ done
 
 step() { echo; echo "==> $*"; }
 
+policies_ready() {
+  kubectl wait validatingpolicies.policies.kyverno.io,imagevalidatingpolicies.policies.kyverno.io \
+    --all --for=jsonpath='{.status.conditionStatus.ready}'=true --timeout=2m
+}
+
+step "Start a workload that breaks the rules"
+kubectl create namespace apps # as in the EKS repository
+kubectl label namespace apps pod-security.kubernetes.io/enforce=restricted
+kubectl apply -f tests/cluster/old-workload.yaml
+kubectl -n apps rollout status deployment/old --timeout=3m
+
 step "Install Kyverno and the policies"
 kubectl apply -f benchmarks/security-namespace.yaml
 helm repo add kyverno https://kyverno.github.io/kyverno >/dev/null
@@ -24,7 +35,9 @@ helm upgrade --install kyverno kyverno/kyverno --version 3.10.0 \
   --namespace security --values policies/kyverno-values.yaml \
   --wait --timeout 5m >/dev/null
 kubectl apply -f policies/namespaces/restricted-baseline.yaml
-kubectl apply -f policies/cluster/
+helm upgrade --install workload-policies charts/workload-policies \
+  --namespace security --values policies/workload-policies-values.yaml
+policies_ready
 
 step "Install Falco and the rules"
 kubectl -n security create configmap falco-mcp-runtime-rules \
@@ -42,8 +55,6 @@ helm upgrade --install trivy-operator aqua/trivy-operator --version 0.39.0 \
   --wait --timeout 5m >/dev/null
 
 step "Start the workloads"
-kubectl create namespace apps # as in the EKS repository
-kubectl label namespace apps pod-security.kubernetes.io/enforce=restricted
 kubectl apply -f sandboxing/runtimeclass-gvisor.yaml
 kubectl apply -f sandboxing/networkpolicy.yaml
 kubectl apply -f sandboxing/mcp-agent-pod.yaml
@@ -71,6 +82,50 @@ import socket, sys
 socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5)' "$2" "$3" 2>/dev/null
 }
 not() { ! "$@"; }
+starts() { # namespace, image; asks the cluster without starting anything
+  kubectl -n "$1" run probe --image="$2" --dry-run=server >/dev/null
+}
+refused() { # policy, command...; the policy must be the reason, not an error
+  local output
+  if output="$("${@:2}" 2>&1)"; then
+    return 1
+  fi
+  grep -q "Policy $1 failed" <<< "${output}" || { echo "${output}"; return 1; }
+}
+
+step "Work with what was there before the policies"
+old_pods() {
+  kubectl -n apps get pods --selector app.kubernetes.io/name=old --no-headers \
+    --field-selector=status.phase=Running | grep -vc Terminating
+}
+check "it is still running" test "$(old_pods)" = 2
+kubectl -n apps scale deployment/old --replicas=1
+kubectl -n apps wait deployment/old --for=jsonpath='{.status.replicas}'=1 --timeout=1m
+check "it can be scaled down" test "$(old_pods)" = 1
+check "it can get new labels, for example from Helm or Argo CD" \
+  kubectl -n apps label deployment/old checked=yes
+kubectl -n apps set image deployment/old app=registry.k8s.io/pause:3.10
+check "it can be repaired" kubectl -n apps rollout status deployment/old --timeout=2m
+check "the repair cannot be undone" refused disallow-latest-tag \
+  kubectl -n apps set image deployment/old app=registry.k8s.io/pause:latest
+
+step "Give another team its own policies"
+kubectl create namespace other-team
+kubectl label namespace other-team team=other
+helm upgrade --install other-team-policies charts/workload-policies \
+  --namespace security --values tests/cluster/other-team-values.yaml
+policies_ready
+check "an image signed with the right key is accepted" \
+  starts other-team ghcr.io/kyverno/test-verify-image:signed
+check "an image signed with another key is refused" refused verify-signatures-with-key-other-team \
+  starts other-team ghcr.io/kyverno/test-verify-image:signed-by-someone-else
+check "an image signed by the Kubernetes project is accepted" \
+  starts other-team registry.k8s.io/pause:3.10
+check "one from before they signed is refused" refused verify-signatures-kubernetes-other-team \
+  starts other-team registry.k8s.io/pause:3.1
+check "the other rules apply there too" refused disallow-latest-tag-other-team \
+  starts other-team nginx
+check "a namespace that nobody selected is not checked" starts default registry.k8s.io/pause:3.1
 
 step "Attack from inside the sandbox"
 gateway_ip="$(kubectl -n apps get pod gateway -o jsonpath='{.status.podIP}')"
