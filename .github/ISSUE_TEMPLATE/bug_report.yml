@@ -1,0 +1,43 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a way around a policy, or another security problem? Do not post it here. [Report it privately](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/security/advisories/new).
+        Remove account numbers, tokens and the names of your systems from anything you paste.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Policies (Helm chart)
+        - what-would-break.sh
+        - Falco rules
+        - Sandbox (gVisor, network rules)
+        - Build workflow
+        - Demo
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: If a pod was refused or accepted by mistake, include its manifest and the message.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce, with your settings (values)
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Kubernetes, and where it runs (EKS, k3s, ...). Kyverno or Falco. The commit of this repository.
+    validations:
+      required: true
