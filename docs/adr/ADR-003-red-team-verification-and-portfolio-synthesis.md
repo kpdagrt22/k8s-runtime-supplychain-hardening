@@ -161,7 +161,7 @@ The four repositories are layered as one platform story:
 `README.md` now contains the full four-repo Mermaid architecture and
 defense-in-depth flows, CKS competency map linked to concrete files/tests,
 quickstart/red-team usage, cost/cleanup notes, and ADR index.
-`docs/portfolio-case-studies.md` contains publish-ready `thisiskp.in`
+(Removed on 2026-12-27:) `docs/portfolio-case-studies.md` contains publish-ready `thisiskp.in`
 case-study copy for all four repos and a GitHub profile pinning/presentation
 checklist. Case-study copy is limited to verified architecture, versions,
 controls, and test evidence in the repositories; no invented metrics,
