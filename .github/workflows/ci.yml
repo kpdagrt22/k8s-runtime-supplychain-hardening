@@ -46,7 +46,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/yamllint-venv"
           "$RUNNER_TEMP/yamllint-venv/bin/pip" install --disable-pip-version-check --quiet yamllint==1.38.0
           "$RUNNER_TEMP/yamllint-venv/bin/yamllint" --version
-          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github policies supply-chain sandboxing falco-rules benchmarks tests charts/workload-policies/values.yaml
+          "$RUNNER_TEMP/yamllint-venv/bin/yamllint" -c .yamllint.yml .github policies supply-chain sandboxing falco-rules benchmarks tests demo charts/workload-policies/values.yaml
 
       - name: Shell syntax check
         run: |
@@ -61,6 +61,8 @@ jobs:
             falco-rules/tests/detect.sh \
             tests/cluster/start-k3s.sh \
             tests/cluster/run.sh \
+            tests/readme.sh \
+            demo/run.sh \
             scripts/red-team-verify.sh; do
             bash -n "${script}"
           done
@@ -114,7 +116,7 @@ jobs:
         with:
           directory: .
           framework: kubernetes
-          skip_path: 'policies[/\\]tests|tests[/\\]cluster'
+          skip_path: 'policies[/\\]tests|tests[/\\]cluster|demo[/\\]'
           soft_fail: false
           quiet: true
           compact: true
@@ -160,3 +162,17 @@ jobs:
           kubectl get pods -A -o wide || true
           kubectl get events -A --sort-by=.lastTimestamp | tail -40 || true
           sudo journalctl -u k3s --no-pager | grep -iE "runsc|error|fail" | tail -40 || true
+
+  # Somebody's first five minutes with this project.
+  readme:
+    name: readme
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run every command of the README
+        run: bash tests/readme.sh

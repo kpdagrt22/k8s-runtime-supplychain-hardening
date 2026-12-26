@@ -1,0 +1,120 @@
+# A team's namespace, as it often looks before somebody installs policies.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+---
+# Which version is this? Nobody can tell.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: shop
+  labels: &checkout
+    app: checkout
+    team: payments
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels: *checkout
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:latest
+---
+# An image from a registry that nobody approved
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: search
+  namespace: shop
+  labels: &search
+    app: search
+    team: catalog
+spec:
+  selector:
+    matchLabels:
+      app: search
+  template:
+    metadata:
+      labels: *search
+    spec:
+      containers:
+        - name: app
+          image: mirror.gcr.io/library/busybox:1.37
+          command: [sleep, infinity]
+---
+# Our own image, but from before the builds were signed
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoices
+  namespace: shop
+  labels: &invoices
+    app: invoices
+    team: payments
+spec:
+  selector:
+    matchLabels:
+      app: invoices
+  template:
+    metadata:
+      labels: *invoices
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:d817731bfefc8e0e1969ba5a9cd53bc7451accb8
+---
+# Can read the files of the node
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: log-agent
+  namespace: shop
+  labels: &log-agent
+    app: log-agent
+    team: platform
+spec:
+  selector:
+    matchLabels:
+      app: log-agent
+  template:
+    metadata:
+      labels: *log-agent
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+          volumeMounts:
+            - name: logs
+              mountPath: /host/var/log
+              readOnly: true
+      volumes:
+        - name: logs
+          hostPath:
+            path: /var/log
+---
+# Nothing wrong here: a signed image with a fixed version
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: website
+  namespace: shop
+  labels: &website
+    app: website
+    team: catalog
+spec:
+  selector:
+    matchLabels:
+      app: website
+  template:
+    metadata:
+      labels: *website
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:88a2ec75da0daf3c2e88a8b32239a7bcff86d179

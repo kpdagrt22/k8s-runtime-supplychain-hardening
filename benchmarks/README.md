@@ -88,7 +88,7 @@ each node-scanner exception (hostPID, hostPath, root/capabilities, and
 `CKV2_K8S_6` for the short-lived non-application Job in `security`); the
 sandboxed MCP agent pod, RuntimeClass, NetworkPolicies, security namespace,
 policies, and hardened demo manifest pass Checkov with 0 failures. CI
-`skip_path` excludes only test inputs: `policies/tests` (insecure on purpose) and
+`skip_path` excludes only what is insecure on purpose: `policies/tests`, `demo` and
 `tests/cluster`. See ADR-002.
 
 ## Compliance report template

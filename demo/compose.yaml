@@ -1,0 +1,56 @@
+# One-command local demo in a throwaway Kubernetes cluster. It opens no ports.
+#
+#   docker compose -f demo/compose.yaml run --rm demo
+#   docker compose -f demo/compose.yaml down --volumes
+name: hardening-demo
+
+services:
+  cluster:
+    image: rancher/k3s:v1.36.8-k3s1@sha256:be6b5f16c4979560eb7a6450470bff646e84e7c1f00d6cfc473c6c0894b2a834
+    command: [server, "--disable=traefik,servicelb,metrics-server,local-storage"]
+    hostname: cluster
+    privileged: true # Kubernetes in a container needs this
+    environment:
+      K3S_KUBECONFIG_OUTPUT: /kubeconfig/k3s.yaml
+    tmpfs: [/run, /var/run]
+    volumes:
+      - kubeconfig:/kubeconfig
+    configs:
+      - source: registries
+        target: /etc/rancher/k3s/registries.yaml
+    healthcheck:
+      test: [CMD, kubectl, wait, --for=condition=Ready, node/cluster, --timeout=2s]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+  # kubectl, helm, jq and bash. Also for your own experiments:
+  #   docker compose -f demo/compose.yaml run --rm demo bash
+  demo:
+    image: alpine/k8s:1.36.8@sha256:b8b23ddaa464e75889d71fcd8581d19bcad4d0b84d42ee7532afe2806031c034
+    command: [bash, demo/run.sh]
+    environment:
+      KUBECONFIG: /kubeconfig/k3s.yaml
+    network_mode: service:cluster # so that 127.0.0.1 is the cluster
+    working_dir: /repo
+    volumes:
+      - ..:/repo:ro
+      - kubeconfig:/kubeconfig:ro
+    depends_on:
+      cluster:
+        condition: service_healthy
+
+volumes:
+  kubeconfig:
+
+configs:
+  # Docker Hub limits the downloads for each address. The cluster falls back to
+  # Docker Hub for images that the mirror does not have. This is not a file next
+  # to this one: its path can look different in PowerShell and Git Bash, and
+  # Compose would then replace the cluster.
+  registries:
+    content: |
+      mirrors:
+        docker.io:
+          endpoint:
+            - https://mirror.gcr.io
