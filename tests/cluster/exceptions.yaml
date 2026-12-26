@@ -1,0 +1,17 @@
+# Two workloads of legacy.yaml may break one policy for a while. run.sh sets the end of
+# the second one.
+exceptions:
+  - name: node-files
+    policy: disallow-hostpath
+    namespace: legacy
+    workload: DaemonSet/node-files
+    reason: Reads the logs of the node
+    owner: storage
+    until: "2099-12-31"
+  - name: other-registry
+    policy: allowed-registries
+    namespace: legacy
+    workload: Deployment/other-registry
+    reason: Moves to our registry next week
+    owner: catalog
+    until: "2099-12-31"

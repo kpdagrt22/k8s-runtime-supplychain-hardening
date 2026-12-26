@@ -54,6 +54,11 @@ Most entries need a small change in a manifest. Node tools such as log collector
 often need files of the node. Put them into their own namespace and add it to
 `excludedNamespaces`.
 
+If a team needs more time for one workload, give it an
+[exception with an end date](../charts/workload-policies/README.md#settings). Then you
+can already block everything else, and nobody forgets the rest: the list from step 2
+also shows each exception, its owner, and how many days are left.
+
 ## 4. Block one policy at a time
 
 Begin with a policy that has no entries on the list, and with the least important

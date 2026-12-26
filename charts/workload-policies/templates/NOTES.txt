@@ -2,7 +2,7 @@
 {{- $reporting := list }}
 {{- range $name, $policy := .Values.policies }}
 {{- $mode := default $.Values.mode $policy.mode }}
-{{- if and (eq $name "verifySignatures") (not $policy.images) }}
+{{- if and (or (eq $name "verifySignatures") (eq $name "verifyOrigin")) (not $policy.images) }}
 {{- else if and (eq $name "allowedRegistries") (not $policy.registries) }}
 {{- else if eq $mode "block" }}{{ $blocking = append $blocking $name }}
 {{- else if eq $mode "report" }}{{ $reporting = append $reporting $name }}
@@ -19,6 +19,13 @@ Signatures are not checked. List your images under policies.verifySignatures.ima
 {{- else if not .Values.policies.allowedRegistries.registries }}
 Images from other registries can start without a signature. Set
 policies.allowedRegistries.registries to stop them.
+{{- end }}
+{{- range .Values.exceptions }}
+Exception {{ .name }}: {{ .namespace }}/{{ .workload }} may break {{ .policy }} until {{ include "workload-policies.until" . }}
+{{- end }}
+{{- if .Values.exceptions }}
+They only work if Kyverno has features.policyExceptions.enabled=true and
+features.policyExceptions.namespace={{ .Release.Namespace }}
 {{- end }}
 
 In about a minute, see which workloads would not start again if they blocked:

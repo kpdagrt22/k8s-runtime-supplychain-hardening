@@ -1,0 +1,48 @@
+{{- $root := . }}
+{{- range $exception := .Values.exceptions }}
+{{- $until := include "workload-policies.until" . }}
+{{- /* One that has ended is left out, so that an update or a GitOps tool removes it. */}}
+{{- if gt (mustToDate "2006-01-02T15:04:05Z" $until).Unix now.Unix }}
+{{- $kind := (splitList "/" .workload) | first }}
+{{- $name := (splitList "/" .workload) | last }}
+---
+apiVersion: policies.kyverno.io/v1beta1
+kind: PolicyException
+metadata:
+  name: {{ include "workload-policies.name" (dict "root" $root "name" .name) }}
+  labels:
+    {{- include "workload-policies.labels" $root | nindent 4 }}
+    # Kyverno 1.20.0 applies an exception after its end, until something about it or
+    # its policy changes. So let Kyverno delete it at that time.
+    cleanup.kyverno.io/ttl: {{ $until | replace ":" "" | quote }}
+spec:
+  policyRefs:
+    - kind: {{ ternary "ImageValidatingPolicy" "ValidatingPolicy" (hasPrefix "verify-" .policy) }}
+      name: {{ include "workload-policies.name" (dict "root" $root "name" .policy) }}
+  expiresAt: {{ $until | quote }}
+  properties:
+    owner: {{ .owner | quote }}
+    reason: {{ .reason | quote }}
+    workload: {{ printf "%s/%s" .namespace .workload | quote }}
+  matchConditions:
+    - name: namespace
+      expression: object.metadata.?namespace.orValue("") == {{ .namespace | toJson }}
+    # The workload, and the pods that Kubernetes makes from it.
+    - name: workload
+      expression: >-
+        (object.kind == {{ $kind | toJson }} && object.metadata.?name.orValue("") == {{ $name | toJson }})
+        {{- if ne $kind "Pod" }} ||
+        (object.kind == "Pod" && object.metadata.?ownerReferences.orValue([]).exists(owner,
+        {{- if eq $kind "Deployment" }}
+        owner.kind == "ReplicaSet" && owner.name == {{ printf "%s-" $name | toJson }} +
+        object.metadata.?labels[?"pod-template-hash"].orValue("")
+        {{- else if eq $kind "CronJob" }}
+        owner.kind == "Job" && owner.name.matches({{ printf "^%s-[0-9]+$" (regexQuoteMeta $name) | toJson }}))) ||
+        (object.kind == "Job" && object.metadata.?ownerReferences.orValue([]).exists(owner,
+        owner.kind == "CronJob" && owner.name == {{ $name | toJson }}
+        {{- else }}
+        owner.kind == {{ $kind | toJson }} && owner.name == {{ $name | toJson }}
+        {{- end }}))
+        {{- end }}
+{{- end }}
+{{- end }}

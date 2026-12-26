@@ -16,6 +16,7 @@
       }
     },
     "nameSuffix": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?)?$" },
+    "exceptions": { "type": "array", "items": { "$ref": "#/definitions/exception" } },
     "policies": {
       "type": "object",
       "additionalProperties": false,
@@ -86,6 +87,20 @@
         "refs": { "allOf": [{ "$ref": "#/definitions/refs" }, { "minItems": 1 }] },
         "workflow": { "$ref": "#/definitions/workflow" },
         "workflowRefs": { "$ref": "#/definitions/refs" }
+      }
+    },
+    "exception": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "policy", "namespace", "workload", "reason", "owner", "until"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" },
+        "policy": { "type": "string", "pattern": "^(disallow-latest-tag|disallow-privileged|disallow-hostpath|allowed-registries|verify-origin-.+|verify-signatures-.+)$" },
+        "namespace": { "type": "string", "minLength": 1 },
+        "workload": { "type": "string", "pattern": "^(Deployment|StatefulSet|DaemonSet|Job|CronJob|Pod)/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" },
+        "reason": { "type": "string", "minLength": 1 },
+        "owner": { "type": "string", "minLength": 1 },
+        "until": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)?$" }
       }
     },
     "signer": {

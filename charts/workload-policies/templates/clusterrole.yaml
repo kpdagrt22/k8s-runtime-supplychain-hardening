@@ -11,3 +11,18 @@ rules:
   - apiGroups: [""]
     resources: ["pods/ephemeralcontainers"]
     verbs: ["get", "list", "watch"]
+{{- if .Values.exceptions }}
+---
+# Kyverno deletes each exception when it ends.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "workload-policies.name" (dict "root" . "name" "workload-policies-cleanup") }}
+  labels:
+    {{- include "workload-policies.labels" . | nindent 4 }}
+    rbac.kyverno.io/aggregate-to-cleanup-controller: "true"
+rules:
+  - apiGroups: ["policies.kyverno.io"]
+    resources: ["policyexceptions"]
+    verbs: ["get", "list", "watch", "delete"]
+{{- end }}
