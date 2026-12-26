@@ -182,6 +182,16 @@ no policy looked at. Now:
   would also match `ghcr.io/acme-fake`.
 - All policies that check images also check those in volumes.
 
+**Change, 26 Dec 2026, pods from before the policies:**
+
+- `kubectl debug` was refused for them, even with an allowed image. The policies
+  looked at the whole pod again, although a debug container cannot change the rest
+  of it. Now they look at the new debug container only.
+- `verifyDigest` is off, and the chart checks digests itself. Kyverno checks them
+  before the signature and also in its background scan. So in the reports of a
+  policy that blocks, every pod with a tag from before looked like one without a
+  signature.
+
 ### 4. NAT-less EKS mirror guidance
 
 Project 3's VPC has no NAT Gateway; the cluster can pull from ECR via interface

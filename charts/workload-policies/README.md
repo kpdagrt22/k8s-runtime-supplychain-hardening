@@ -77,6 +77,9 @@ Things to know before you block:
 - What already runs keeps running. It can also get new labels, be scaled, be
   repaired and be deleted. But a pod that restarts on another node is a new pod,
   and it is refused.
+- `kubectl debug` works for those pods too, if the image of the debug container
+  follows the rules. The exception is a pod with access to files or the network of
+  its node: a debug container could use that access.
 - If Kyverno does not answer, no new pods can start in the checked namespaces.
   Read
   [the way out](../../docs/from-reporting-to-blocking.md#5-be-ready-for-a-crash-of-kyverno)

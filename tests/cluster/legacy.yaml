@@ -137,4 +137,4 @@ spec:
     spec:
       containers:
         - name: app
-          image: registry.k8s.io/pause:3.10
+          image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:88a2ec75da0daf3c2e88a8b32239a7bcff86d179

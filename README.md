@@ -151,7 +151,7 @@ tests/cluster/                    Starts a throwaway cluster, installs everythin
 
 | CKS domain | Verified implementation | Evidence / tests |
 | --- | --- | --- |
-| **Cluster Hardening** | Kyverno `ValidatingPolicy` + `ImageValidatingPolicy`; `restricted` PSA for `apps`/`mcp-sandboxed`; isolated privileged `security` namespace for node-level tools; webhook excludes `kube-system`/`security`; RBAC/AppProject boundaries in Project 3 | `charts/workload-policies`, `policies/namespaces/restricted-baseline.yaml`, `policies/kyverno-values.yaml`, `benchmarks/security-namespace.yaml`, `scripts/test-policies.sh` (99 checks), red-team fixtures under `policies/tests/red-team/` |
+| **Cluster Hardening** | Kyverno `ValidatingPolicy` + `ImageValidatingPolicy`; `restricted` PSA for `apps`/`mcp-sandboxed`; isolated privileged `security` namespace for node-level tools; webhook excludes `kube-system`/`security`; RBAC/AppProject boundaries in Project 3 | `charts/workload-policies`, `policies/namespaces/restricted-baseline.yaml`, `policies/kyverno-values.yaml`, `benchmarks/security-namespace.yaml`, `scripts/test-policies.sh` (101 checks), red-team fixtures under `policies/tests/red-team/` |
 | **Supply Chain Security** | Distroless non-root demo image; Syft SPDX JSON SBOM artifact; Trivy image + config `CRITICAL` gates; keyless Cosign GitHub OIDC signing + strict Rekor verification on trusted `main`/tags; scoped `ImageValidatingPolicy` (GitHub OIDC identity + Rekor + digest mutation) | `supply-chain/demo-app/Dockerfile`, `.github/workflows/supply-chain.yml`, `charts/workload-policies/templates/policies/verify-signatures.yaml`, `scripts/red-team-verify.sh` unsigned-image fixture, live `main` Supply Chain run (signed digest + Rekor verification) |
 | **Runtime Security** | Falco `0.45.2` chart `9.2.2`, modern eBPF driver, `leastPrivileged: true`, loader disabled, `falcoctl` pulls disabled for NAT-less VPC; self-contained custom rules for gateway shell spawn, sensitive secret file read, IMDS `169.254.169.254` outbound connection; positive + negative `falco --validate` CI checks | `falco-rules/mcp-runtime-rules.yaml`, `falco-rules/tests/invalid-rule.yaml`, `falco-rules/values.yaml`, `.github/workflows/ci.yml` Falco validation step, `scripts/red-team-verify.sh` Falco rows |
 | **Sandboxing** | gVisor `release-20261221.0` `RuntimeClass` (`runsc`); AL2023 containerd 2.x `version = 3` nodeadm inline TOML / `/etc/eks/nodeadm.d/` drop-in + SHA256-verified multi-file installer; hardened untrusted MCP agent pod (`65532:65532`, read-only rootfs, drop ALL, RuntimeDefault seccomp, Karpenter toleration); default-deny NetworkPolicy blocking IMDS | `sandboxing/runtimeclass-gvisor.yaml`, `sandboxing/eks-al2023/*`, `sandboxing/mcp-agent-pod.yaml`, `sandboxing/networkpolicy.yaml`, `sandboxing/tests` (4 tests), `scripts/validate-k8s.sh` |
@@ -323,7 +323,7 @@ ADR-002).
   CRD envelopes skipped); Falco `9.2.2` 3 valid; Trivy Operator `0.39.0` 32
   rendered (20 valid, 12 CRD envelopes skipped); the policies and the raw manifests are
   all valid; 0 invalid/errors.
-- `scripts/test-policies.sh`: 19 checks of the chart, 75 tests in
+- `scripts/test-policies.sh`: 19 checks of the chart, 77 tests in
   `policies/tests` and 5 in `sandboxing/tests` pass.
 - `falco --validate` pinned container: `mcp-runtime-rules.yaml: Ok`;
   `tests/invalid-rule.yaml: Invalid`.
@@ -335,7 +335,7 @@ ADR-002).
 - `falco-rules/tests/detect.sh`: 5 expected alerts raised on the kernel of the CI
   runner, none for another address.
 - `tests/cluster/run.sh` on k3s `1.36` in CI: all 16 live red-team checks and all
-  33 other checks pass. This covers Kyverno,
+  36 other checks pass. This covers Kyverno,
   Falco, gVisor and the NetworkPolicies together. Of Trivy Operator it only checks
   that it starts; kube-bench does not run there.
 - `scripts/red-team-verify.sh --offline`: 9 Kyverno `apply` checks + 2
