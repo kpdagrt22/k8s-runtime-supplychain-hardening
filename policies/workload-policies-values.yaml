@@ -11,6 +11,16 @@ policies:
       - ghcr.io/kpdagrt22
       - registry.k8s.io
 
+  verifyOrigin:
+    images:
+      - name: gateway
+        images:
+          - ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
+        repository: kpdagrt22/mcp-oauth21-security-gateway
+        refs:
+          - refs/tags/v*
+        workflow: kpdagrt22/mcp-oauth21-security-gateway/.github/workflows/release.yml
+
   verifySignatures:
     images:
       # Built and signed by .github/workflows/supply-chain.yml.

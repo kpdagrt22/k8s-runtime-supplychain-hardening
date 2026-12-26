@@ -105,6 +105,12 @@ check "a pod with an image from another registry is refused" \
 check "a pod without a signature is refused" \
   within_a_minute refused verify-signatures-demo-app starts legacy \
   "$(kubectl -n legacy get deployment unsigned -o jsonpath='{.spec.template.spec.containers[0].image}')"
+check "a released image with a record of its build is accepted" \
+  within_a_minute starts legacy ghcr.io/kpdagrt22/mcp-oauth21-security-gateway:0.3.0
+# A part of the same image. Only the whole one has a record.
+check "an image without such a record is refused" \
+  within_a_minute refused verify-origin-gateway starts legacy \
+  ghcr.io/kpdagrt22/mcp-oauth21-security-gateway@sha256:ac86a4d36d1446fcb74e6d5982a8c7260e86f13846e1506a5cb19a11a3b75641
 check "the list is still the same" what_would_break
 kubectl -n legacy delete pod --all
 kubectl -n legacy rollout status deployment/good --timeout=2m

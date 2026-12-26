@@ -31,6 +31,14 @@
             "registries": { "type": "array", "items": { "$ref": "#/definitions/registry" }, "uniqueItems": true }
           }
         },
+        "verifyOrigin": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "$ref": "#/definitions/policyMode" },
+            "images": { "type": "array", "items": { "$ref": "#/definitions/builtImages" } }
+          }
+        },
         "verifySignatures": {
           "type": "object",
           "additionalProperties": false,
@@ -65,6 +73,21 @@
         "signers": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/signer" } }
       }
     },
+    "refs": { "type": "array", "items": { "type": "string", "pattern": "^refs/" } },
+    "workflow": { "type": "string", "pattern": "^[^/*]+/[^/*]+/\\.github/workflows/[^/*@]+$" },
+    "builtImages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "images", "repository", "refs", "workflow"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" },
+        "images": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/registry" } },
+        "repository": { "type": "string", "pattern": "^[^/*]+/[^/*]+$" },
+        "refs": { "allOf": [{ "$ref": "#/definitions/refs" }, { "minItems": 1 }] },
+        "workflow": { "$ref": "#/definitions/workflow" },
+        "workflowRefs": { "$ref": "#/definitions/refs" }
+      }
+    },
     "signer": {
       "oneOf": [
         {
@@ -77,8 +100,8 @@
               "additionalProperties": false,
               "required": ["workflow", "refs"],
               "properties": {
-                "workflow": { "type": "string", "pattern": "^[^/*]+/[^/*]+/\\.github/workflows/[^/*@]+$" },
-                "refs": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^refs/" } }
+                "workflow": { "$ref": "#/definitions/workflow" },
+                "refs": { "allOf": [{ "$ref": "#/definitions/refs" }, { "minItems": 1 }] }
               }
             }
           }

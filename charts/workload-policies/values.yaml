@@ -46,6 +46,26 @@ policies:
     # Example: [ghcr.io/acme, registry.k8s.io, docker.io/library/nginx]
     registries: []
 
+  # Your images must be built on GitHub from your own source code. This needs the
+  # build record of actions/attest-build-provenance with push-to-registry. Images
+  # that are not listed here are not checked.
+  verifyOrigin:
+    mode: ""
+    # Each entry becomes one policy. Example:
+    #
+    #   - name: shop
+    #     images: [ghcr.io/acme/shop]
+    #     # The source code: its repository, and the branches and tags to accept.
+    #     # "*" matches any text.
+    #     repository: acme/shop
+    #     refs: [refs/heads/main, refs/tags/v*]
+    #     # The workflow that builds the image.
+    #     workflow: acme/shop/.github/workflows/release.yml
+    #     # Only if that is a shared workflow in another repository: the branches
+    #     # and tags of that repository.
+    #     workflowRefs: []
+    images: []
+
   # Your images need a signature from somebody you trust. Images that are not
   # listed here are not checked.
   verifySignatures:

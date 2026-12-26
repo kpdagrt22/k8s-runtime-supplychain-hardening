@@ -109,3 +109,84 @@ matchConditions:
   - name: pod-is-new-or-changed
     expression: "oldObject == null || !has(oldObject.kind) || object.spec != oldObject.spec"
 {{- end }}
+
+{{/* A GitHub workflow as the signer. "*" in the ref matches any text. Kyverno 1.20
+refuses every image if a signer has more than one identity, so each ref is a signer
+of its own. Arguments: workflow, ref. */}}
+{{- define "workload-policies.github" -}}
+{{- $identity := dict "issuer" "https://token.actions.githubusercontent.com" }}
+{{- $subject := printf "https://github.com/%s@%s" .workflow .ref }}
+{{- if contains "*" .ref }}
+{{- $_ := set $identity "subjectRegExp" (include "workload-policies.pattern" $subject) }}
+{{- else }}
+{{- $_ := set $identity "subject" $subject }}
+{{- end }}
+{{- dict "keyless" (dict "identities" (list $identity)) "ctlog" (dict "url" "https://rekor.sigstore.dev" "insecureIgnoreTlog" false) | toJson }}
+{{- end }}
+
+{{/* A text in which "*" matches any text, as a regular expression. */}}
+{{- define "workload-policies.pattern" -}}
+{{- printf "^%s$" (regexQuoteMeta . | replace "\\*" ".*") }}
+{{- end }}
+
+{{/* What all policies that ask a registry about an image have in common.
+Arguments: root, mode, images. */}}
+{{- define "workload-policies.imageCheck" -}}
+{{ include "workload-policies.actions" (dict "mode" .mode) }}
+# The first check of an image asks its registry and the public log of
+# signatures. That can take longer than the default limit of 10 seconds.
+webhookConfiguration:
+  timeoutSeconds: 30
+validationConfigurations:
+  required: true
+  # Replace the tag with the digest that was checked. Otherwise somebody could
+  # move the tag to another image after the check.
+  mutateDigest: {{ eq .mode "block" }}
+  # The validations below do this. Kyverno would also ask for a digest in pods
+  # that are older than the policy, and not say whether their image is signed.
+  verifyDigest: false
+{{- include "workload-policies.match" (dict "root" .root) | nindent 0 }}
+{{- if eq .mode "block" }}
+# Pods only. Otherwise Kyverno would write the digest into the Deployment, and
+# Argo CD or Flux would see a difference to Git that never goes away.
+autogen:
+  podControllers:
+    controllers: []
+{{- else }}
+{{- include "workload-policies.controllers" .root | nindent 0 }}
+{{- end }}
+matchImageReferences:
+  - expression: >-
+      {{- include "workload-policies.isIn" (dict "image" "ref" "paths" .images) | nindent 6 }}
+# Kyverno has lists with these three names, and every image in any list needs a
+# signature. Its lists also have the old images of a pod that gets a debug
+# container. So replace them, and use our own.
+images:
+  {{- range list "containers" "initContainers" "ephemeralContainers" }}
+  - name: {{ . }}
+    expression: "[]"
+  {{- end }}
+  - name: all
+    expression: >-
+      {{- include "workload-policies.images" .root | nindent 6 }}
+  - name: volumes
+    expression: >-
+      {{- include "workload-policies.volumeImages" .root | nindent 6 }}
+{{- end }}
+
+{{/* Only a digest makes sure that the image that was checked is the one that
+starts. Arguments: mode. */}}
+{{- define "workload-policies.digestRules" -}}
+# Kyverno 1.20 does not replace the tag of an image volume.
+- expression: images.volumes.all(image, image.contains("@"))
+  message: An image that is mounted as a volume needs a digest, not only a tag
+{{- if eq .mode "block" }}
+# The digest was added before this check. It is only missing if something else
+# changed the pod after that. Not for the background scan of what already
+# runs: there, nobody asks for anything, so the request has no user.
+- expression: >-
+    request == null || request.?userInfo.?username.orValue("") == "" ||
+    images.all.all(image, image.contains("@"))
+  message: The digest of the image is missing
+{{- end }}
+{{- end }}

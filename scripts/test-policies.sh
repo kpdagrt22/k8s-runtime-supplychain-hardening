@@ -18,6 +18,12 @@ if [[ "${1:-}" == "--render-only" ]]; then
   exit 0
 fi
 
+if [[ -z "${KYVERNO_BIN:-}" ]]; then
+  KYVERNO_BIN=kyverno
+  if [[ -x .ci/bin/kyverno ]]; then
+    KYVERNO_BIN=.ci/bin/kyverno
+  fi
+fi
 failed=0
 check() { # description, command...
   if "${@:2}"; then
@@ -27,6 +33,39 @@ check() { # description, command...
     failed=1
   fi
 }
+
+# These ask registries, which takes long. So they run while the rest does.
+RENDERED=policies/tests/rendered
+declare -A jobs
+# Each needs a home of its own: Kyverno keeps the root certificates of Sigstore
+# there, locks them, and refuses signed images if it does not get the lock.
+homes="$(mktemp -d)"
+trap 'rm -rf "${homes}"' EXIT
+in_background() { # output file, arguments for Kyverno...
+  HOME="$(mktemp -d "${homes}/XXXXXX")" "${KYVERNO_BIN}" "${@:2}" > "$1" 2>&1 &
+}
+pods() { # images...; writes a pod for each: pod-1, pod-2, ...
+  local image i=0
+  for image in "$@"; do
+    i=$((i + 1))
+    printf -- '---\napiVersion: v1\nkind: Pod\nmetadata: {name: pod-%s, namespace: apps}\n' "${i}"
+    printf 'spec: {containers: [{name: app, image: "%s"}]}\n' "${image}"
+  done
+}
+GATEWAY=ghcr.io/kpdagrt22/mcp-oauth21-security-gateway
+helm template x "${CHART}" --values policies/tests/origin-values.yaml \
+  --show-only templates/policies/verify-origin.yaml > "${RENDERED}/origin.yaml"
+# The second one is a part of the first, for one kind of machine. Only the whole
+# image has a build record. The third one is the signed demo image.
+pods "${GATEWAY}:0.3.0" \
+  "${GATEWAY}@sha256:ac86a4d36d1446fcb74e6d5982a8c7260e86f13846e1506a5cb19a11a3b75641" \
+  "$(sed -n 's/^ *image: //p' policies/tests/red-team/signed-image-pod.yaml)" > "${RENDERED}/origin-pods.yaml"
+in_background "${RENDERED}/origin.txt" apply "${RENDERED}/origin.yaml" --resource "${RENDERED}/origin-pods.yaml"
+jobs[origin]=$!
+for name in policies sandboxing; do
+  in_background "${RENDERED}/${name}.txt" test "${name}/tests"
+  jobs[${name}]=$!
+done
 
 echo "==> The chart refuses settings that are wrong"
 refuses() { # part of the error, helm arguments...
@@ -47,6 +86,10 @@ check "signed images without a signer" refuses "signers" \
 check "an identity without a subject" refuses "signers" \
   --set "${signer}.name=a" --set "${signer}.images={ghcr.io/acme}" \
   --set "${signer}.signers[0].identity.issuer=https://accounts.google.com"
+
+check "a shared workflow without its own refs" refuses "needs workflowRefs" \
+  --values policies/tests/origin-values.yaml \
+  --set 'policies.verifyOrigin.images[0].workflow=acme/build/.github/workflows/build.yml'
 
 for name in 'ghcr.io/acme/*' ghcr.io/acme/ acme/app nginx https://ghcr.io/acme; do
   check "the registry ${name}" refuses "registries" \
@@ -69,26 +112,15 @@ check "and for one policy" is "$(actions disallow-hostpath --set policies.disall
 check "the others then still report" is "$(actions disallow-latest-tag --set policies.disallowHostPath.mode=block)" "${REPORT}"
 check "one policy can be switched off" is "$(actions disallow-hostpath --set policies.disallowHostPath.mode=off)" ""
 
-if [[ -z "${KYVERNO_BIN:-}" ]]; then
-  KYVERNO_BIN=kyverno
-  if [[ -x .ci/bin/kyverno ]]; then
-    KYVERNO_BIN=.ci/bin/kyverno
-  fi
-fi
 echo "==> An image can be written in several ways"
-RENDERED=policies/tests/rendered
 result() { # helm arguments... -- images...; prints how many pods pass and fail
-  local settings=() image i=0
+  local settings=()
   while [[ "$1" != "--" ]]; do settings+=("$1"); shift; done
   shift
   helm template x "${CHART}" --set policies.disallowLatestTag.mode=off \
     --set policies.disallowPrivileged.mode=off --set policies.disallowHostPath.mode=off \
     "${settings[@]}" --show-only 'templates/policies/*.yaml' > "${RENDERED}/names.yaml"
-  for image in "$@"; do
-    i=$((i + 1))
-    printf -- '---\napiVersion: v1\nkind: Pod\nmetadata: {name: pod-%s, namespace: apps}\n' "${i}"
-    printf 'spec: {containers: [{name: app, image: "%s"}]}\n' "${image}"
-  done > "${RENDERED}/names-pods.yaml"
+  pods "$@" > "${RENDERED}/names-pods.yaml"
   "${KYVERNO_BIN}" apply "${RENDERED}/names.yaml" --values-file policies/tests/values.yaml \
     --resource "${RENDERED}/names-pods.yaml" 2>&1 | grep -o 'pass: [0-9]*, fail: [0-9]*' || true
 }
@@ -104,8 +136,32 @@ check "names that only look similar are refused" is \
   "pass: 0, fail: 7"
 check "without a list, the policy is not installed" is "$(actions allowed-registries)" ""
 
-echo "==> What the policies accept and refuse"
-check "policies/tests" "${KYVERNO_BIN}" test policies/tests
-check "sandboxing/tests" "${KYVERNO_BIN}" test sandboxing/tests
+echo "==> The origin of an image"
+wait "${jobs[origin]}" || true # refused images are an error for this tool
+origins="$(< "${RENDERED}/origin.txt")"
+reason() { # policy, pod; prints why it was refused
+  awk -v head="policy verify-origin-$1 -> resource apps/Pod/$2 failed:" '
+    found { print; exit } $0 == head { found = 1 }' <<< "${origins}" | grep -oE 'need a build record|must be built from' || true
+}
+check "the right origin is accepted" is "$(reason right pod-1)" ""
+check "an image without a build record is refused" is "$(reason right pod-2)" "need a build record"
+check "a signature alone is not enough" is "$(reason only-signed pod-3)" "need a build record"
+check "another workflow is refused" is "$(reason other-workflow pod-1)" "need a build record"
+check "another branch is refused" is "$(reason other-branch pod-1)" "must be built from"
+check "another repository is refused" is "$(reason other-repository pod-1)" "must be built from"
+# 5 policies and 3 pods. A policy passes a pod whose image it does not check.
+check "nothing else is refused" grep -q 'pass: 7, fail: 8, warn: 0, error: 0' <<< "${origins}"
 
-exit "${failed}"
+echo "==> What the policies accept and refuse"
+for name in policies sandboxing; do
+  status=0
+  wait "${jobs[${name}]}" || status=$?
+  cat "${RENDERED}/${name}.txt"
+  check "${name}/tests" test "${status}" = 0
+done
+
+if (( failed > 0 )); then
+  echo "==> The output about the origin of an image"
+  cat "${RENDERED}/origin.txt"
+  exit 1
+fi
