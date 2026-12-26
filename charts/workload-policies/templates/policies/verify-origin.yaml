@@ -1,0 +1,62 @@
+{{- $root := . }}
+{{- $settings := .Values.policies.verifyOrigin }}
+{{- $mode := default .Values.mode $settings.mode }}
+{{- if ne $mode "off" }}
+{{- range $entry := $settings.images }}
+{{- $workflowRefs := $entry.workflowRefs }}
+{{- if not $workflowRefs }}
+{{- if not (hasPrefix (printf "%s/.github/" $entry.repository) $entry.workflow) }}
+{{- fail (printf "policies.verifyOrigin.images: %s needs workflowRefs, because its workflow is in another repository" $entry.name) }}
+{{- end }}
+{{- $workflowRefs = $entry.refs }}
+{{- end }}
+{{- $patterns := list }}
+{{- range $entry.refs }}
+{{- $patterns = append $patterns (include "workload-policies.pattern" .) }}
+{{- end }}
+---
+apiVersion: policies.kyverno.io/v1beta1
+kind: ImageValidatingPolicy
+metadata:
+  name: {{ include "workload-policies.name" (dict "root" $root "name" (printf "verify-origin-%s" $entry.name)) }}
+  labels:
+    {{- include "workload-policies.labels" $root | nindent 4 }}
+  annotations:
+    policies.kyverno.io/title: Images need a known origin
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: critical
+    policies.kyverno.io/description: >-
+      The build record (SLSA provenance) shows that an image was built by a GitHub
+      workflow you trust, from the source code you expect.
+spec:
+  {{- include "workload-policies.imageCheck" (dict "root" $root "mode" $mode "images" $entry.images) | nindent 2 }}
+  attestations:
+    - name: origin
+      intoto:
+        type: https://slsa.dev/provenance/v1
+  attestors:
+    {{- range $i, $ref := $workflowRefs }}
+    - name: builder{{ $i }}
+      cosign:
+        {{- include "workload-policies.github" (dict "workflow" $entry.workflow "ref" $ref) | fromJson | toYaml | nindent 8 }}
+    {{- end }}
+  variables:
+    # What the workflow wrote about itself. Only read after the check below.
+    - name: sources
+      expression: >-
+        images.all.map(image, extractPayload(image, attestations.origin)
+        .?predicate.?buildDefinition.?externalParameters.?workflow.orValue({}))
+  validations:
+    - expression: >-
+        images.all.map(image, verifyAttestationSignatures(image, attestations.origin, [
+        {{- range $i, $_ := $workflowRefs }}{{ if $i }}, {{ end }}attestors.builder{{ $i }}{{ end -}}
+        ])).all(valid, valid > 0)
+      message: {{ printf "Images from %s need a build record from %s" (join ", " $entry.images) $entry.workflow | quote }}
+    - expression: >-
+        variables.sources.all(source,
+        source.?repository.orValue("") == {{ printf "https://github.com/%s" $entry.repository | toJson }} &&
+        {{ toJson $patterns }}.exists(pattern, source.?ref.orValue("").matches(pattern)))
+      message: {{ printf "Images from %s must be built from %s (%s)" (join ", " $entry.images) $entry.repository (join ", " $entry.refs) | quote }}
+    {{- include "workload-policies.digestRules" (dict "mode" $mode) | nindent 4 }}
+{{- end }}
+{{- end }}

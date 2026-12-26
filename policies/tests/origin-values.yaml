@@ -1,0 +1,33 @@
+# Settings for scripts/test-policies.sh. The image is the released gateway: built by
+# release.yml of its repository, from the tag v0.3.0.
+mode: block
+policies:
+  disallowLatestTag: {mode: "off"}
+  disallowPrivileged: {mode: "off"}
+  disallowHostPath: {mode: "off"}
+  verifyOrigin:
+    images:
+      - &right
+        name: right
+        images: [ghcr.io/kpdagrt22/mcp-oauth21-security-gateway]
+        repository: kpdagrt22/mcp-oauth21-security-gateway
+        refs: [refs/heads/main, refs/tags/v*]
+        workflow: kpdagrt22/mcp-oauth21-security-gateway/.github/workflows/release.yml
+      - <<: *right
+        name: other-branch
+        refs: [refs/heads/main]
+        workflowRefs: [refs/tags/v*]
+      # As if release.yml was a shared workflow, and another repository used it.
+      - <<: *right
+        name: other-repository
+        repository: kpdagrt22/other
+        workflowRefs: [refs/tags/v*]
+      - <<: *right
+        name: other-workflow
+        workflow: kpdagrt22/mcp-oauth21-security-gateway/.github/workflows/ci.yml
+      # This image has a signature from the right workflow, but no build record.
+      - name: only-signed
+        images: [ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app]
+        repository: kpdagrt22/k8s-runtime-supplychain-hardening
+        refs: [refs/heads/main]
+        workflow: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/supply-chain.yml

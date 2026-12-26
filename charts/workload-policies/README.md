@@ -9,14 +9,15 @@ After the install they only report. Nothing is blocked until you say so.
 | `disallow-privileged` | A container that can take over its node: privileged, or in a namespace or on a port of the node. |
 | `disallow-hostpath` | A volume with files of the node, such as the credentials of the kubelet. |
 | `allowed-registries` | An image from a registry that is not on your list. |
+| `verify-origin-<name>` | One of your images that was not built on GitHub from the repository and branch you name. |
 | `verify-signatures-<name>` | One of your images that was not signed by a builder you trust. |
 
-The last two need a list from you and are not installed without one.
+The last three need a list from you and are not installed without one.
 
 The policies also check init containers, debug containers (`kubectl debug`) and
 [images mounted as a volume](https://kubernetes.io/docs/tasks/configure-pod-container/image-volumes/),
-because a container can run programs from such a volume. All except the signature
-check also look at Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, so `kubectl apply`
+because a container can run programs from such a volume. All except the last
+two also look at Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, so `kubectl apply`
 shows the problem at once. Without that, the Deployment is accepted, its pods
 never start, and the reason is hidden in an event.
 
@@ -98,6 +99,30 @@ matter how a pod writes the name: `nginx`, `docker.io/nginx` and
 `docker.io/library/nginx` are the same image. If your nodes pull through a mirror
 with another name, list the name that is in the pod.
 
+**Which source code your images come from.** If GitHub builds them, this is the
+easiest check: there is no key and nothing to sign. Add
+[`actions/attest-build-provenance`](https://github.com/actions/attest-build-provenance)
+with `push-to-registry: true` to the workflow. It writes a build record: which
+repository, which branch or tag, which workflow. Then say what you expect:
+
+```yaml
+policies:
+  verifyOrigin:
+    images:
+      - name: shop
+        images: [ghcr.io/acme/shop]
+        repository: acme/shop
+        refs: [refs/heads/main, refs/tags/v*]
+        workflow: acme/shop/.github/workflows/release.yml
+```
+
+Now nobody can start an image that was built on a laptop, from a branch that nobody
+reviewed, or by another workflow. If many repositories share one workflow, name that
+one, and its own branches or tags in `workflowRefs`.
+
+The workflow itself writes the record. So whoever can change the workflow on one of
+these branches can write what they want. Protect the branches and tags in `refs`.
+
 **Who signs your images.** An image needs a valid signature from one of the
 signers of its entry:
 
@@ -119,7 +144,7 @@ policies:
               subject: krel-trust@k8s-releng-prod.iam.gserviceaccount.com
 ```
 
-A `publicKey` works too. When this policy blocks, it also replaces the tag in the
+A `publicKey` works too. When this policy or the one before blocks, it also replaces the tag in the
 pod with the digest of the image that was checked. Kyverno needs access to the
 registry; for private images, see `existingImagePullSecrets` in its chart.
 
@@ -140,7 +165,7 @@ report everywhere else.
 - Kyverno 1.20 does not replace the tag of an image that is mounted as a volume.
   If the signature policy blocks, write such an image with its digest. With only a
   tag, it is refused.
-- A signature shows who signed. It does not show that the image has no
-  vulnerabilities.
+- A signature shows who signed, and a build record shows where an image comes from.
+  Neither shows that it has no vulnerabilities.
 - The policies look at a pod when it starts. What happens inside it later is a job
   for [Falco](../../falco-rules/README.md).

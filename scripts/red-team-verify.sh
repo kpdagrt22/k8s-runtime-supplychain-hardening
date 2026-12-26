@@ -146,7 +146,9 @@ run_kyverno_apply_case() {
       record "${check_name}" "FAIL" "expected ${expected_policy} to reject ${fixture} (rc=${rc})"
     fi
   else
-    if (( rc == 0 )) && grep -q 'pass: 5, fail: 0, warn: 0, error: 0' <<< "${output}"; then
+    local policies
+    policies="$(grep -cE '^kind: (Image)?ValidatingPolicy$' "${REPO_ROOT}/policies/tests/rendered/policies.yaml")"
+    if (( rc == 0 )) && grep -q "pass: ${policies}, fail: 0, warn: 0, error: 0" <<< "${output}"; then
       record "${check_name}" "PASS" "all policies accepted ${fixture}"
     else
       record "${check_name}" "FAIL" "expected all policies to accept ${fixture} (rc=${rc})"
@@ -330,11 +332,11 @@ run_live_checks() {
   local out="" rc=0
   set +e
   out="$(kubectl get validatingpolicies.policies.kyverno.io allowed-registries disallow-latest-tag disallow-privileged disallow-hostpath --no-headers 2>&1 \
-    && kubectl get imagevalidatingpolicies.policies.kyverno.io verify-signatures-demo-app --no-headers 2>&1)"
+    && kubectl get imagevalidatingpolicies.policies.kyverno.io verify-origin-gateway verify-signatures-demo-app --no-headers 2>&1)"
   rc=$?
   set -e
   if (( rc == 0 )); then
-    record "live: Kyverno policies present" "PASS" "4 ValidatingPolicy + 1 ImageValidatingPolicy"
+    record "live: Kyverno policies present" "PASS" "4 ValidatingPolicy + 2 ImageValidatingPolicy"
   else
     record "live: Kyverno policies present" "FAIL" "missing Kyverno policy objects"
   fi
