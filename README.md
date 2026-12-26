@@ -129,7 +129,7 @@ supply-chain/                     Demo app (Go/distroless), reference Kubernetes
 sandboxing/                       gVisor RuntimeClass, AL2023 containerd 2.x/nodeadm setup + installer, sandboxed MCP pod, NetworkPolicy, policy test
 falco-rules/                      Custom MCP runtime rules, invalid negative fixture, Falco chart 9.2.2 values, docs
 benchmarks/                       kube-bench v0.17.0 EKS Job, Trivy Operator 0.39.0 values, security namespace, compliance report template
-scripts/                          validate-k8s.sh static validator, red-team-verify.sh offline + --live harness
+scripts/                          what-would-break.sh for a running cluster; test-policies.sh, validate-k8s.sh and red-team-verify.sh for CI
 docs/adr/                         ADR-001 supply chain/admission, ADR-002 runtime/sandboxing/benchmarks, ADR-003 red-team/portfolio
 docs/portfolio-case-studies.md    thisiskp.in case-study copy + GitHub profile pinning/presentation checklist
 tests/cluster/                    Starts a throwaway cluster, installs everything, attacks it (CI job `cluster`)
@@ -218,8 +218,12 @@ The `cluster` job in CI starts a real cluster (k3s `1.36`) with gVisor, installs
 everything below, and attacks it. Besides the live checks above, it breaks into
 a stand-in for the gateway and into a sandboxed agent:
 
-- A Deployment that breaks a rule was there before the policies. It keeps running
-  and can be repaired, but not broken again.
+- Workloads that break the rules run before the policies are installed. The
+  policies first only report, and `scripts/what-would-break.sh` lists each of them.
+  Then the policies block and everything restarts: only the workloads that were
+  not on the list come back.
+- Kyverno crashes. Only the namespaces with policies notice, and the way out in the
+  guide works.
 - A second team gets its own policies, with images from other builders. They are
   signed with a public key or by the Kubernetes project.
 - The sandboxed agent reaches the gateway and DNS, but not the metadata service
@@ -330,7 +334,7 @@ ADR-002).
 - `falco-rules/tests/detect.sh`: 5 expected alerts raised on the kernel of the CI
   runner, none for another address.
 - `tests/cluster/run.sh` on k3s `1.36` in CI: all 14 live red-team checks and all
-  23 other checks pass. This covers Kyverno,
+  32 other checks pass. This covers Kyverno,
   Falco, gVisor and the NetworkPolicies together. Of Trivy Operator it only checks
   that it starts; kube-bench does not run there.
 - `scripts/red-team-verify.sh --offline`: 7 Kyverno `apply` checks + 2
@@ -348,7 +352,8 @@ ADR-002).
 - [ADR-002: Runtime Security, gVisor Sandboxing, and Compliance Benchmarks](docs/adr/ADR-002-runtime-security-sandboxing-and-benchmarks.md)
 - [ADR-003: Offline-First Red-Team Verification and Portfolio Synthesis](docs/adr/ADR-003-red-team-verification-and-portfolio-synthesis.md)
 - [Portfolio Case Studies (`thisiskp.in` copy + GitHub profile checklist)](docs/portfolio-case-studies.md)
-- [Policies guide](policies/README.md)
+- [Policies: the chart](charts/workload-policies/README.md) and [from reporting to blocking](docs/from-reporting-to-blocking.md)
+- [Policies of this project, and their tests](policies/README.md)
 - [Supply-chain guide](supply-chain/README.md)
 - [Sandboxing guide](sandboxing/README.md) and [AL2023 setup](sandboxing/eks-al2023/README.md)
 - [Falco rules guide](falco-rules/README.md)

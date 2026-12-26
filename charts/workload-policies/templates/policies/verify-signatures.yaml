@@ -55,11 +55,15 @@ spec:
     mutateDigest: {{ eq $mode "block" }}
     verifyDigest: {{ eq $mode "block" }}
   {{- include "workload-policies.match" (dict "root" $root) | nindent 2 }}
+  {{- if eq $mode "block" }}
   # Pods only. Otherwise Kyverno would write the digest into the Deployment, and
   # Argo CD or Flux would see a difference to Git that never goes away.
   autogen:
     podControllers:
       controllers: []
+  {{- else }}
+  {{- include "workload-policies.controllers" $root | nindent 2 }}
+  {{- end }}
   matchImageReferences:
     {{- range $entry.images }}
     - glob: {{ . | quote }}

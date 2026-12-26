@@ -1,0 +1,120 @@
+# A namespace as it often looks before somebody installs policies. Everything in
+# it starts before the policies do. The comment says what the policies must find.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: legacy
+  labels:
+    team: shop
+---
+# disallow-latest-tag, two pods
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: latest
+  namespace: legacy
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: latest
+  template:
+    metadata:
+      labels:
+        app: latest
+        team: checkout
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:latest
+---
+# disallow-hostpath
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-files
+  namespace: legacy
+spec:
+  selector:
+    matchLabels:
+      app: node-files
+  template:
+    metadata:
+      labels:
+        app: node-files
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10
+      volumes:
+        - name: logs
+          hostPath:
+            path: /var/log
+---
+# disallow-privileged, a pod that nobody creates again
+apiVersion: v1
+kind: Pod
+metadata:
+  name: by-hand
+  namespace: legacy
+spec:
+  containers:
+    - name: app
+      image: registry.k8s.io/pause:3.10
+      securityContext:
+        privileged: true
+---
+# disallow-latest-tag, but it has no pods at the moment
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: once-a-year
+  namespace: legacy
+spec:
+  schedule: "0 0 1 1 *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: app
+              image: registry.k8s.io/pause
+---
+# verify-signatures-demo-app: a real build from before the signing job worked
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unsigned
+  namespace: legacy
+spec:
+  selector:
+    matchLabels:
+      app: unsigned
+  template:
+    metadata:
+      labels:
+        app: unsigned
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app:d817731bfefc8e0e1969ba5a9cd53bc7451accb8
+---
+# Nothing
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: good
+  namespace: legacy
+spec:
+  selector:
+    matchLabels:
+      app: good
+  template:
+    metadata:
+      labels:
+        app: good
+    spec:
+      containers:
+        - name: app
+          image: registry.k8s.io/pause:3.10

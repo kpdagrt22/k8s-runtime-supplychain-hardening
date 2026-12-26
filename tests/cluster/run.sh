@@ -8,7 +8,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-for namespace in security apps mcp-sandboxed other-team; do
+for namespace in security apps mcp-sandboxed other-team legacy; do
   if kubectl get namespace "${namespace}" >/dev/null 2>&1; then
     echo "error: namespace ${namespace} already exists; use an empty throwaway cluster" >&2
     exit 1
@@ -17,16 +17,48 @@ done
 
 step() { echo; echo "==> $*"; }
 
+failed=0
+check() { # description, command...
+  if "${@:2}"; then
+    echo "PASS  $1"
+  else
+    echo "FAIL  $1"
+    failed=$((failed + 1))
+  fi
+}
+not() { ! "$@"; }
+starts() { # namespace, image; asks the cluster without starting anything
+  kubectl -n "$1" run probe --image="$2" --dry-run=server >/dev/null
+}
+refused() { # policy, command...; the policy must be the reason, not an error
+  local output
+  if output="$("${@:2}" 2>&1)"; then
+    return 1
+  fi
+  grep -q "Policy $1 failed" <<< "${output}" || { echo "${output}"; return 1; }
+}
+within_a_minute() { # command...
+  for _ in $(seq 1 30); do
+    if "$@" >/dev/null; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
 policies_ready() {
   kubectl wait validatingpolicies.policies.kyverno.io,imagevalidatingpolicies.policies.kyverno.io \
     --all --for=jsonpath='{.status.conditionStatus.ready}'=true --timeout=2m
 }
 
-step "Start a workload that breaks the rules"
+step "Start workloads that break the rules"
 kubectl create namespace apps # as in the EKS repository
 kubectl label namespace apps pod-security.kubernetes.io/enforce=restricted
 kubectl apply -f tests/cluster/old-workload.yaml
+kubectl apply -f tests/cluster/legacy.yaml
 kubectl -n apps rollout status deployment/old --timeout=3m
+kubectl -n legacy wait --for=condition=Ready pod --all --timeout=3m
 
 step "Install Kyverno and the policies"
 kubectl apply -f benchmarks/security-namespace.yaml
@@ -35,9 +67,42 @@ helm upgrade --install kyverno kyverno/kyverno --version 3.10.0 \
   --namespace security --values policies/kyverno-values.yaml \
   --wait --timeout 5m >/dev/null
 kubectl apply -f policies/namespaces/restricted-baseline.yaml
+# The same settings as later, but for one more namespace and without blocking.
 helm upgrade --install workload-policies charts/workload-policies \
-  --namespace security --values policies/workload-policies-values.yaml
+  --namespace security --values policies/workload-policies-values.yaml \
+  --set 'namespaces={apps,mcp-sandboxed,legacy}' --set mode=report
 policies_ready
+
+step "See what would break"
+check "nothing is refused yet" starts legacy nginx
+for _ in $(seq 1 30); do
+  status=0
+  bash scripts/what-would-break.sh --owner-label team > /tmp/would-break.txt 2>&1 || status=$?
+  if (( status != 2 )); then # 2: not everything was checked yet
+    break
+  fi
+  sleep 5
+done
+cat /tmp/would-break.txt
+bash scripts/what-would-break.sh --json > /tmp/would-break.json || true
+check "the list has each of them, and nothing else" diff tests/cluster/would-break.txt \
+  <(jq -r '.wouldBreak[] | "\(.namespace) \(.workload) \(.pods) \(.policy)"' /tmp/would-break.json)
+
+step "Block, and restart everything"
+helm upgrade workload-policies charts/workload-policies \
+  --namespace security --values policies/workload-policies-values.yaml \
+  --set 'namespaces={apps,mcp-sandboxed,legacy}' >/dev/null
+check "a pod that breaks a rule is refused" \
+  within_a_minute refused disallow-latest-tag starts legacy nginx
+check "a pod without a signature is refused" \
+  within_a_minute refused verify-signatures-demo-app starts legacy \
+  "$(sed -n 's/^ *image: \(ghcr.*\)/\1/p' tests/cluster/legacy.yaml)"
+kubectl -n legacy delete pod --all
+kubectl -n legacy rollout status deployment/good --timeout=2m
+sleep 20 # time for the others to come back, which they must not
+check "only the workload that was not on the list came back" \
+  test "$(kubectl -n legacy get pods -o jsonpath='{.items[*].metadata.labels.app}')" = good
+kubectl delete namespace legacy
 
 step "Install Falco and the rules"
 kubectl -n security create configmap falco-mcp-runtime-rules \
@@ -65,15 +130,6 @@ kubectl -n mcp-sandboxed wait --for=condition=Ready pod --all --timeout=3m
 step "Attack the admission policies"
 bash scripts/red-team-verify.sh --live && admission=0 || admission=1
 
-failed=0
-check() { # description, command...
-  if "${@:2}"; then
-    echo "PASS  $1"
-  else
-    echo "FAIL  $1"
-    failed=$((failed + 1))
-  fi
-}
 in_gateway() { kubectl -n apps exec gateway -- "$@"; }
 in_agent() { kubectl -n mcp-sandboxed exec agent -- "$@"; }
 connects() { # in_gateway or in_agent, address, port
@@ -81,18 +137,6 @@ connects() { # in_gateway or in_agent, address, port
 import socket, sys
 socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5)' "$2" "$3" 2>/dev/null
 }
-not() { ! "$@"; }
-starts() { # namespace, image; asks the cluster without starting anything
-  kubectl -n "$1" run probe --image="$2" --dry-run=server >/dev/null
-}
-refused() { # policy, command...; the policy must be the reason, not an error
-  local output
-  if output="$("${@:2}" 2>&1)"; then
-    return 1
-  fi
-  grep -q "Policy $1 failed" <<< "${output}" || { echo "${output}"; return 1; }
-}
-
 step "Work with what was there before the policies"
 old_pods() {
   kubectl -n apps get pods --selector app.kubernetes.io/name=old --no-headers \
@@ -171,6 +215,20 @@ done
 for alert in "${ALERTS[@]}"; do
   check "${alert%%|*}" grep -Eq "${alert#*|}" "${falco_log}"
 done
+
+step "Crash Kyverno"
+kubectl cordon --selector kubernetes.io/os=linux # so that it cannot start again
+kubectl -n security delete pod --selector app.kubernetes.io/component=admission-controller \
+  --grace-period=0 --force
+check "nothing starts in a namespace with policies" not starts other-team registry.k8s.io/pause:3.10
+check "other namespaces do not notice" starts default registry.k8s.io/pause:3.10
+kubectl delete validatingwebhookconfigurations,mutatingwebhookconfigurations \
+  --selector webhook.kyverno.io/managed-by=kyverno
+check "the way out in the guide works" starts other-team registry.k8s.io/pause:3.10
+kubectl uncordon --selector kubernetes.io/os=linux
+kubectl -n security rollout status deployment/kyverno-admission-controller --timeout=2m
+check "Kyverno blocks again after its restart" \
+  within_a_minute refused disallow-latest-tag-other-team starts other-team nginx
 
 if (( failed > 0 || admission > 0 )); then
   step "Falco output"

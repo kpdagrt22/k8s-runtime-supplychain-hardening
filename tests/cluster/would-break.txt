@@ -1,0 +1,6 @@
+apps Deployment/old 2 disallow-latest-tag
+legacy CronJob/once-a-year 0 disallow-latest-tag
+legacy DaemonSet/node-files 1 disallow-hostpath
+legacy Deployment/latest 2 disallow-latest-tag
+legacy Deployment/unsigned 1 verify-signatures-demo-app
+legacy Pod/by-hand 1 disallow-privileged
