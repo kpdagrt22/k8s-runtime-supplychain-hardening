@@ -2,11 +2,22 @@
 # Turns this Linux machine into a one-node Kubernetes cluster with gVisor. For CI
 # and throwaway virtual machines only: it installs programs and needs root.
 # Then run tests/cluster/run.sh.
+#
+# With K8S_MINOR, for example v1.37, it takes the newest version of that line.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 K3S_VERSION="v1.36.8+k3s1" # the same Kubernetes minor version as the EKS cluster
 K3S_SHA256="6f549a6b19f92a3626de9490ac63ae5286504e42de05aca58de85a7d95ac0ae8"
+if [[ -n "${K8S_MINOR:-}" ]]; then
+  release="$(curl -fsS --retry 5 -o /dev/null -w '%{redirect_url}' \
+    "https://update.k3s.io/v1-release/channels/${K8S_MINOR}")"
+  K3S_VERSION="${release##*/}"
+  K3S_SHA256="$(curl -fsSL --retry 5 \
+    "https://github.com/k3s-io/k3s/releases/download/${K3S_VERSION/+/%2B}/sha256sum-amd64.txt" |
+    awk '$2 == "k3s" { print $1 }')"
+  echo "Newest version of ${K8S_MINOR}: ${K3S_VERSION}"
+fi
 CONTAINERD_DIR="/var/lib/rancher/k3s/agent/etc/containerd"
 export KUBECONFIG="/etc/rancher/k3s/k3s.yaml"
 

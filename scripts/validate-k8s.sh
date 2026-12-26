@@ -9,9 +9,12 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HELM_VERSION="3.22.2"
 KUBECONFORM_IMAGE="${KUBECONFORM_IMAGE:-ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e}"
 CRD_CATALOG_SHA="6e41066928e40c53fca051e347546547ec96bb43"
-# GitHub limits downloads per address, which CI machines share. These are copies.
-KUBECONFORM_SCHEMA_URL="https://cdn.jsdelivr.net/gh/yannh/kubernetes-json-schema@master/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json"
-KUBECONFORM_CRD_SCHEMA_URL="https://cdn.jsdelivr.net/gh/datreeio/CRDs-catalog@${CRD_CATALOG_SHA}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+# GitHub limits downloads per address, which CI machines share. These are copies. The
+# server sometimes answers 403 for a file that does not exist, which kubeconform takes
+# as an error. So the template asks the right source: the first one for what is part of
+# Kubernetes, the second one for all other groups.
+KUBERNETES_GROUPS='"v1" "apps" "batch" "autoscaling" "policy" "networking.k8s.io" "rbac.authorization.k8s.io" "storage.k8s.io" "node.k8s.io" "scheduling.k8s.io" "coordination.k8s.io" "admissionregistration.k8s.io" "apiregistration.k8s.io"'
+KUBECONFORM_SCHEMA_URL="https://cdn.jsdelivr.net/gh/{{if eq .Group ${KUBERNETES_GROUPS}}}yannh/kubernetes-json-schema@master/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}{{else}}datreeio/CRDs-catalog@${CRD_CATALOG_SHA}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}{{end}}.json"
 
 if ! command -v helm >/dev/null 2>&1; then
   echo "error: helm ${HELM_VERSION} is required in PATH" >&2
@@ -116,7 +119,6 @@ KC_ARGS=(
   -skip CustomResourceDefinition
   -cache "${SCHEMAS_DIR}"
   -schema-location "${KUBECONFORM_SCHEMA_URL}"
-  -schema-location "${KUBECONFORM_CRD_SCHEMA_URL}"
 )
 
 for spec in "${CHARTS[@]}"; do
