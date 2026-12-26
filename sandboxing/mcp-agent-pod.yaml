@@ -34,7 +34,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: agent
-      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app@sha256:5d84f350a25d57e795980ce48961cf59178cedd9f0110347c3af5cdb8b171cac
+      image: ghcr.io/kpdagrt22/k8s-runtime-supplychain-hardening/demo-app@sha256:cd8fbf039408eefae4fd7b12a622db2497638cde1467684443c7f15f77dba07b
       imagePullPolicy: IfNotPresent
       securityContext:
         runAsNonRoot: true
