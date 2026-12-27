@@ -1,9 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
-- **Build images that the policies accept, from any repository.** [A GitHub workflow](supply-chain/README.md) builds, lists the contents, scans, pushes and signs, for one or more platforms and without a stored key. The docs show the few lines for your repository, and the matching setting for the policies. (#10)
+Build images that the policies accept, from any repository.
+
+**Before you upgrade:** the policies, the Falco rules and their settings are the same as in 0.1.0, so there is nothing to change.
+
+- **Build images that the policies accept, from any repository.** [A GitHub workflow](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/blob/v0.2.0/supply-chain/README.md) builds, lists the contents, scans, pushes and signs, for one or more platforms and without a stored key. The part that runs your Dockerfile cannot sign. The docs show the few lines for your repository, and the matching setting for the policies. (#10)
 - The old `supply-chain.yml` can no longer be called from other repositories. It only ever built the demo image.
+
+Tested with Kubernetes 1.35, 1.36 and 1.37 (k3s), Kyverno 1.20.0 and Falco 0.45.2. It is still a lab project that nobody outside has reviewed. Read the [limits](https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/blob/v0.2.0/README.md#limits) first.
+
+GitHub signed a record of the build for each file and for the chart:
+
+```bash
+gh attestation verify workload-policies-0.2.0.tgz -R kpdagrt22/k8s-runtime-supplychain-hardening
+gh attestation verify oci://ghcr.io/kpdagrt22/charts/workload-policies:0.2.0 -R kpdagrt22/k8s-runtime-supplychain-hardening
+```
 
 ## 0.1.0
 

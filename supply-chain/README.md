@@ -21,12 +21,12 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    uses: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/build-image.yml@main
+    uses: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/build-image.yml@v0.2.0
     with:
       image: ghcr.io/acme/shop
 ```
 
-For real use, replace `main` with a commit of this repository. Then nobody can change your build without you, and that includes me.
+A tag can move. For real use, replace `v0.2.0` with the commit behind it: `gh api repos/kpdagrt22/k8s-runtime-supplychain-hardening/commits/v0.2.0 --jq .sha`. Then nobody can change your build without you, and that includes me.
 
 A pull request only builds and scans. After a push, you get the image with the commit as its tag:
 
@@ -69,7 +69,7 @@ policies:
         # The workflow that built it, and what you wrote after the "@" above. For a
         # commit, only the commit.
         workflow: kpdagrt22/k8s-runtime-supplychain-hardening/.github/workflows/build-image.yml
-        workflowRefs: [refs/heads/main]
+        workflowRefs: [refs/tags/v0.2.0]
 ```
 
 > **Use `verifyOrigin` here, not only `verifySignatures`.** The signature names the workflow, not the repository that used it. Everybody can use this workflow, so everybody can get a signature with this name. Only the record of the origin says that the image comes from *your* source code.
