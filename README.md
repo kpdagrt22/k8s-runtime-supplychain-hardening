@@ -73,13 +73,13 @@ helm repo add kyverno https://kyverno.github.io/kyverno
 helm upgrade --install kyverno kyverno/kyverno --version 3.10.0 \
   --namespace kyverno --create-namespace --wait --timeout 10m
 helm upgrade --install workload-policies oci://ghcr.io/kpdagrt22/charts/workload-policies \
-  --version 0.1.0 --namespace kyverno
+  --version 0.2.0 --namespace kyverno
 ```
 
 After about a minute, see what would break:
 
 ```bash
-curl -fsSLO https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/releases/download/v0.1.0/what-would-break.sh
+curl -fsSLO https://github.com/kpdagrt22/k8s-runtime-supplychain-hardening/releases/download/v0.2.0/what-would-break.sh
 bash what-would-break.sh
 ```
 
